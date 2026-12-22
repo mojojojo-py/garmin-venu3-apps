@@ -298,16 +298,77 @@ class ForecastView extends WatchUi.View {
         chip(dc, cx, 278, Graphics.FONT_TINY, T.s(:gusts) + " " + Units.speed(_d["wg"][i]) + " " + Units.name(), Wind.color(_d["wg"][i]));
         text(dc, cx, 322, Graphics.FONT_TINY, dir + "  ·  Bft " + beaufort(ws), Colors.INK);
 
-        var line = _d["tc"][i] == null ? "" : _d["tc"][i].format("%.0f") + "°C";
-        if (_d["wh"] != null && i < _d["wh"].size() && _d["wh"][i] != null) {
-            line += "  ·  " + T.s(:waves) + " " + _d["wh"][i].format("%.1f") + " m";
-        }
-        text(dc, cx, 358, Graphics.FONT_TINY, line, Colors.INK);
+        // temperature, humidity and wave height, the last two behind an icon
+        var parts = [];
+        if (_d["tc"][i] != null) { parts.add([null, _d["tc"][i].format("%.0f") + "°C"]); }
+        if (_d["rh"] != null && i < _d["rh"].size() && _d["rh"][i] != null) { parts.add([:drop, _d["rh"][i].format("%d") + "%"]); }
+        if (_d["wh"] != null && i < _d["wh"].size() && _d["wh"][i] != null) { parts.add([:wave, _d["wh"][i].format("%.1f") + " m"]); }
+        drawParts(dc, cx, 358, parts);
 
         var at = Gregorian.info(new Time.Moment(_d["at"]), Time.FORMAT_SHORT);
         var status = _msg != null ? _msg : T.s(:updated) + " " + at.hour.format("%02d") + "." + at.min.format("%02d");
         if (_msg == null && _seeking) { status = T.s(:gps); }
         text(dc, cx, 400, Graphics.FONT_XTINY, status, C_DIM);
+    }
+
+    // A centred row of [icon or null, text]
+    private function drawParts(dc, cx, y, parts as Array) as Void {
+        var font = Graphics.FONT_TINY;
+        var gap = 22 * _s;
+        var w = partsWidth(dc, parts, font, gap);
+        if (w > 350 * _s) {
+            font = Graphics.FONT_XTINY;
+            gap = 14 * _s;
+            w = partsWidth(dc, parts, font, gap);
+        }
+        var x = cx - w / 2;
+        for (var i = 0; i < parts.size(); i++) {
+            var icon = parts[i][0];
+            if (icon == :drop) { drawDrop(dc, x + 9 * _s, y * _s); }
+            else if (icon == :wave) { drawWave(dc, x, y * _s); }
+            x += iconWidth(icon);
+            dc.setColor(Colors.INK, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, y * _s, font, parts[i][1], Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            x += dc.getTextWidthInPixels(parts[i][1], font) + gap;
+        }
+    }
+
+    private function partsWidth(dc, parts as Array, font, gap) {
+        var w = -gap;
+        for (var i = 0; i < parts.size(); i++) {
+            w += gap + iconWidth(parts[i][0]) + dc.getTextWidthInPixels(parts[i][1], font);
+        }
+        return w;
+    }
+
+    private function iconWidth(icon) {
+        return icon == null ? 0 : (icon == :drop ? 24 : 36) * _s;
+    }
+
+    // Water drop: humidity
+    private function drawDrop(dc, x, y) as Void {
+        dc.setColor(Colors.WATER, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y + 4 * _s, 9 * _s);
+        dc.fillPolygon([[x, y - 14 * _s], [x + 8.2 * _s, y + 0.5 * _s], [x - 8.2 * _s, y + 0.5 * _s]]);
+    }
+
+    // Two wavy lines: wave height
+    private function drawWave(dc, x, y) as Void {
+        dc.setColor(Colors.WATER, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(3);
+        for (var k = 0; k < 2; k++) {
+            var cy = y + (k == 0 ? -4 : 6) * _s;
+            var px = x;
+            var py = cy;
+            for (var a = 1; a <= 14; a++) {
+                var nx = x + a * 2 * _s;
+                var ny = cy - 3.5 * _s * Math.sin(a * Math.PI / 3.5);
+                dc.drawLine(px, py, nx, ny);
+                px = nx;
+                py = ny;
+            }
+        }
+        dc.setPenWidth(1);
     }
 
     private function drawChart(dc, cx, first as Number) as Void {
