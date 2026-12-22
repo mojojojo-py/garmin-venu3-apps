@@ -45,6 +45,7 @@ Edit `resources/favorites.json` in `windapp/` and `tideapp/`. To change spots wi
 ## Data and accuracy
 
 - Weather and sea data come from [Open-Meteo](https://open-meteo.com/). Its free API is for non-commercial use.
+- For "My location", the area name comes from [BigDataCloud](https://www.bigdatacloud.com/), which gets the position rounded to about 1 km. A saved spot within about 3 km is used first, and then nothing is sent there.
 - Tides come from an ocean model, not from official tide tables. **Do not use them for navigation.**
 - Prayer times can differ from your local timetable by a few minutes. Each one can be adjusted in the settings.
 

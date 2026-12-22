@@ -33,6 +33,7 @@ class ForecastView extends WatchUi.View {
     private var _started as Boolean = false;
     private var _spotNo as Number = 0;   // goes up with every spot and download, so late answers are dropped
     private var _seeking as Boolean = false;   // GPS is on
+    private var _named as Boolean = false;     // `name` is the area around the current position
     private var _byGps as Boolean = false;     // the current position is a GPS fix
     private var _timer as Timer.Timer = new Timer.Timer();
 
@@ -49,11 +50,13 @@ class ForecastView extends WatchUi.View {
         _msg = null;
         _started = false;
         isFavorite = spot != null;
+        _named = false;
         name = isFavorite ? spot["name"] : T.s(:here);
         var at = isFavorite ? spot : Here.update();
         lat = at == null ? null : at["lat"];
         lon = at == null ? null : at["lon"];
         _byGps = !isFavorite && at != null && at["gps"];
+        if (!isFavorite) { setName(); }
         _d = Application.Storage.getValue(key());
         if (!isFavorite && _d != null && (at == null || !Here.near(_d, lat, lon, 0.05))) { _d = null; }
     }
@@ -63,7 +66,7 @@ class ForecastView extends WatchUi.View {
     }
 
     function onShow() as Void {
-        if (!isFavorite) { name = T.s(:here); }   // the language may have changed in the settings
+        locate();   // also when the language changed in the settings
         if (!_started) {
             _started = true;
             var limit = Time.now().value() - FRESH;
@@ -80,7 +83,27 @@ class ForecastView extends WatchUi.View {
 
     // ---------------------------------------------------------------- loading
 
+    // Names the current position after its area. Until that is known it says "My location".
+    private function locate() as Void {
+        if (isFavorite) { return; }
+        setName();
+        if (lat != null) { AreaLookup.start(lat, lon, method(:onArea)); }
+    }
+
+    function onArea(code as Number, data as Dictionary or String or Null, asked) as Void {
+        AreaLookup.store(code, data, asked as Dictionary);
+        if (!isFavorite) { setName(); }
+        WatchUi.requestUpdate();
+    }
+
+    private function setName() as Void {
+        var area = lat == null ? null : Area.find(lat, lon);
+        _named = area != null;
+        name = _named ? area : T.s(:here);
+    }
+
     function load() as Void {
+        locate();
         if (!isFavorite) { seek(); }
         if (lat != null) { fetch(); }
         WatchUi.requestUpdate();
@@ -118,6 +141,7 @@ class ForecastView extends WatchUi.View {
         lon = deg[1].toFloat();
         _byGps = true;
         Here.save(lat, lon, Time.now().value(), true);
+        locate();
         if (moved) { fetch(); }
         WatchUi.requestUpdate();
     }
@@ -218,7 +242,8 @@ class ForecastView extends WatchUi.View {
         }
         if (_d == null || first >= _d["ws"].size()) {
             header(dc, 118);
-            text(dc, cx, 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290 * _s), Graphics.COLOR_WHITE);
+            if (_named) { text(dc, cx, 100, Graphics.FONT_XTINY, "(" + T.s(:here) + ")", Colors.ON_RED); }
+            text(dc, cx, _named ? 62 : 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290 * _s), Graphics.COLOR_WHITE);
             text(dc, cx, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(_seeking ? :gps : :expired), C_DIM);
             return;
         }
@@ -235,12 +260,25 @@ class ForecastView extends WatchUi.View {
         drawDots(dc);
     }
 
+    // Spot name over a line of details. The current position gets "(My location)" in between.
+    private function title(dc, cx, sub as String) as Void {
+        var by = _byGps ? "GPS" : T.s(:byPhone);
+        if (_named) {
+            var font = dc.getTextWidthInPixels(name, Graphics.FONT_SMALL) > 200 * _s ? Graphics.FONT_XTINY : Graphics.FONT_SMALL;
+            text(dc, cx, 40, font, Draw.fit(dc, name, font, 230 * _s), Graphics.COLOR_WHITE);
+            text(dc, cx, 72, Graphics.FONT_XTINY, "(" + T.s(:here) + " · " + by + ")", Colors.ON_RED);
+            text(dc, cx, 101, Graphics.FONT_XTINY, sub, Colors.ON_RED);
+            return;
+        }
+        text(dc, cx, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270 * _s), Graphics.COLOR_WHITE);
+        text(dc, cx, 98, Graphics.FONT_XTINY, isFavorite ? sub : sub + "  ·  " + by, Colors.ON_RED);
+    }
+
     private function drawNow(dc, cx, i as Number) as Void {
         var ws = _d["ws"][i];
         var wd = _d["wd"][i];
         header(dc, 122);
-        text(dc, cx, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270 * _s), Graphics.COLOR_WHITE);
-        text(dc, cx, 98, Graphics.FONT_XTINY, dayHour(i) + ".00" + (isFavorite ? "" : "  ·  " + (_byGps ? "GPS" : T.s(:byPhone))), Colors.ON_RED);
+        title(dc, cx, dayHour(i) + ".00");
 
         // direction dial on the left, speed on the right
         var ax = 118 * _s;

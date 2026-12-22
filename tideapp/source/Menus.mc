@@ -286,7 +286,7 @@ class ForecastDelegate extends WatchUi.BehaviorDelegate {
         m.addRow(T.s(:unit), Units.name(), :unit);
         if (_view.isFavorite || _view.lat != null) {
             var shown = GlanceSpot.get();
-            m.addRow(T.s(:widget), shown != null && shown["name"].equals(_view.name) ? T.s(:active) : null, :widget);
+            m.addRow(T.s(:widget), shown != null && (shown["gps"] == true) == !_view.isFavorite && shown["name"].equals(_view.name) ? T.s(:active) : null, :widget);
         }
         if (_view.lat != null) { m.addRow(T.s(:fix), T.s(:fixSub), :fix); }
         if (_view.isFavorite) {

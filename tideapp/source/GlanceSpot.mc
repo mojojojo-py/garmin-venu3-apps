@@ -20,6 +20,8 @@ module GlanceSpot {
 
     function position() {
         var p = Place.get();
-        return p == null ? null : {"name" => T.s(:here), "lat" => p["lat"], "lon" => p["lon"], "gps" => true};
+        if (p == null) { return null; }
+        var area = Area.find(p["lat"], p["lon"]);
+        return {"name" => area == null ? T.s(:here) : area, "lat" => p["lat"], "lon" => p["lon"], "gps" => true};
     }
 }

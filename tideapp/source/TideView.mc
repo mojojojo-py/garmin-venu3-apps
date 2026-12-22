@@ -33,6 +33,7 @@ class ForecastView extends WatchUi.View {
 
     private var _spotNo as Number = 0;         // goes up with every spot and download, so late answers are dropped
     private var _sky = null;                   // rows of the sun and moon page in view, with the key they belong to
+    private var _named as Boolean = false;     // `name` is the area around the current position
     private var _byGps as Boolean = false;     // the current position is a GPS fix
     private var _seeking as Boolean = false;   // GPS is on
     private var _timer as Timer.Timer = new Timer.Timer();
@@ -50,6 +51,7 @@ class ForecastView extends WatchUi.View {
         _msg = null;
         _started = false;
         isFavorite = spot != null;
+        _named = false;
         name = isFavorite ? spot["name"] : T.s(:here);
         // The watch cannot tell indoors from outdoors: the phone's location is used at once,
         // and GPS replaces it when a fix comes in.
@@ -61,6 +63,7 @@ class ForecastView extends WatchUi.View {
         lat = at == null ? null : at["lat"];
         lon = at == null ? null : at["lon"];
         _byGps = !isFavorite && at != null && Place.get()["gps"] == true;
+        if (!isFavorite) { setName(); }
         use(at == null ? null : Tide.saved(at));
     }
 
@@ -96,7 +99,7 @@ class ForecastView extends WatchUi.View {
     }
 
     function onShow() as Void {
-        if (!isFavorite) { name = T.s(:here); }   // the language may have changed in the settings
+        locate();   // also when the language changed in the settings
         if (!_started) {
             _started = true;
             var limit = Time.now().value() - FRESH;
@@ -107,7 +110,27 @@ class ForecastView extends WatchUi.View {
         }
     }
 
+    // Names the current position after its area. Until that is known it says "My location".
+    private function locate() as Void {
+        if (isFavorite) { return; }
+        setName();
+        if (lat != null) { AreaLookup.start(lat, lon, method(:onArea)); }
+    }
+
+    function onArea(code as Number, data as Dictionary or String or Null, asked) as Void {
+        AreaLookup.store(code, data, asked as Dictionary);
+        if (!isFavorite) { setName(); }
+        WatchUi.requestUpdate();
+    }
+
+    private function setName() as Void {
+        var area = lat == null ? null : Area.find(lat, lon);
+        _named = area != null;
+        name = _named ? area : T.s(:here);
+    }
+
     function load() as Void {
+        locate();
         if (!isFavorite) { seek(); }
         if (lat != null) { fetch(); }
         WatchUi.requestUpdate();
@@ -143,6 +166,7 @@ class ForecastView extends WatchUi.View {
         lon = deg[1].toFloat();
         _byGps = true;
         Place.save(lat, lon, Time.now().value(), true);
+        locate();
         if (moved) { fetch(); }
         WatchUi.requestUpdate();
     }
@@ -204,7 +228,8 @@ class ForecastView extends WatchUi.View {
         var level = _d == null || _d["h"] == null ? null : Tide.at(_d, _ev, _fix, now);
         if (level == null) {
             header(dc, 118);
-            text(dc, 227, 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290), Graphics.COLOR_WHITE);
+            if (_named) { text(dc, 227, 100, Graphics.FONT_XTINY, "(" + T.s(:here) + ")", Colors.ON_RED); }
+            text(dc, 227, _named ? 62 : 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290), Graphics.COLOR_WHITE);
             var none = _d != null && _d["h"] == null && _msg == null;
             text(dc, 227, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(none ? :noSea : _seeking ? :gps : :expired), Colors.DIM);
             return;
@@ -224,9 +249,8 @@ class ForecastView extends WatchUi.View {
     private function drawNow(dc, now, level) as Void {
         var next = coming();
         header(dc, 122);
-        text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
         var up = next.size() > 0 ? next[0][2] : null;
-        text(dc, 227, 98, Graphics.FONT_XTINY, up == null ? "" : T.s(up ? :rising : :falling) + source(), Colors.ON_RED);
+        title(dc, up == null ? "" : T.s(up ? :rising : :falling));
 
         // arrow and current height
         var str = Units.height(level) + " " + Units.name();
@@ -246,9 +270,18 @@ class ForecastView extends WatchUi.View {
         status(dc);
     }
 
-    // Where the current position comes from; nothing for a saved spot
-    private function source() as String {
-        return isFavorite ? "" : "  ·  " + (_byGps ? "GPS" : T.s(:byPhone));
+    // Spot name over a line of details. The current position gets "(My location)" in between.
+    private function title(dc, sub as String) as Void {
+        var by = _byGps ? "GPS" : T.s(:byPhone);
+        if (_named) {
+            var font = dc.getTextWidthInPixels(name, Graphics.FONT_SMALL) > 200 ? Graphics.FONT_XTINY : Graphics.FONT_SMALL;
+            text(dc, 227, 40, font, Draw.fit(dc, name, font, 230), Graphics.COLOR_WHITE);
+            text(dc, 227, 72, Graphics.FONT_XTINY, "(" + T.s(:here) + " · " + by + ")", Colors.ON_RED);
+            text(dc, 227, 101, Graphics.FONT_XTINY, sub, Colors.ON_RED);
+            return;
+        }
+        text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
+        text(dc, 227, 98, Graphics.FONT_XTINY, isFavorite ? sub : sub + "  ·  " + by, Colors.ON_RED);
     }
 
     // Message, or when the data was downloaded
@@ -272,8 +305,7 @@ class ForecastView extends WatchUi.View {
 
     private function drawCurve(dc, now, level) as Void {
         header(dc, 118);
-        text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
-        text(dc, 227, 98, Graphics.FONT_XTINY, T.s(:now) + " " + Units.height(level) + " " + Units.name() + source(), Colors.ON_RED);
+        title(dc, T.s(:now) + " " + Units.height(level) + " " + Units.name());
         status(dc);
 
         var start = now - 3 * 3600;
