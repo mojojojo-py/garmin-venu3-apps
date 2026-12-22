@@ -4,13 +4,19 @@ import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Pages: 0 = now, 1 = curve for 24 h, 2.. = list of high and low waters.
+// Pages: 0 = curve for 24 h, 1 = now, then the list of high and low waters,
+// and sun and moon for the coming days.
 class ForecastView extends WatchUi.View {
     private const ROWS = 6;
+    private const DAYS = 4;         // days on one sun and moon page
+    private const SKY_PAGES = 2;
     // Saves battery: data this new is not downloaded again on opening; "Reload" always downloads.
     private const FRESH = 1800;
+    // Indoors GPS never answers, so stop looking after this many milliseconds.
+    private const GPS_WAIT = 60000;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
     public var name as String = T.s(:here);
@@ -21,75 +27,138 @@ class ForecastView extends WatchUi.View {
     private var _page as Number = 0;
     private var _d = null;
     private var _ev as Array = [];
+    private var _fix as Array = [0, 0, 0];   // the user's correction
     private var _msg = null;
     private var _started as Boolean = false;
 
+    private var _spotNo as Number = 0;         // goes up with every spot and download, so late answers are dropped
+    private var _sky = null;                   // rows of the sun and moon page in view, with the key they belong to
+    private var _byGps as Boolean = false;     // the current position is a GPS fix
+    private var _seeking as Boolean = false;   // GPS is on
+    private var _timer as Timer.Timer = new Timer.Timer();
+
     function initialize(spot) {
         View.initialize();
-        if (spot != null) {
-            isFavorite = true;
-            name = spot["name"];
-            lat = spot["lat"];
-            lon = spot["lon"];
-            use(Tide.saved(spot));
-        } else {
-            // start from the last known position; GPS refines it later
-            var here = GlanceSpot.position();
-            if (here != null) {
-                lat = here["lat"];
-                lon = here["lon"];
-                use(Tide.saved(here));
-            }
+        open(spot);
+    }
+
+    // Shows another spot, or the current position when null. Loading starts in onShow.
+    function open(spot) as Void {
+        stopSeeking();
+        _spotNo++;
+        _page = 0;
+        _msg = null;
+        _started = false;
+        isFavorite = spot != null;
+        name = isFavorite ? spot["name"] : T.s(:here);
+        // The watch cannot tell indoors from outdoors: the phone's location is used at once,
+        // and GPS replaces it when a fix comes in.
+        if (!isFavorite) {
+            LastFix.use();
+            Place.fromPhone();
         }
+        var at = isFavorite ? spot : GlanceSpot.position();
+        lat = at == null ? null : at["lat"];
+        lon = at == null ? null : at["lon"];
+        _byGps = !isFavorite && at != null && Place.get()["gps"] == true;
+        use(at == null ? null : Tide.saved(at));
     }
 
     private function use(d) as Void {
         _d = d;
-        _ev = d == null || d["h"] == null ? [] : Tide.events(d);
+        refix();
+    }
+
+    // Applies the correction again after a change
+    function refix() as Void {
+        _fix = Fix.get(spot());
+        _ev = _d == null || _d["h"] == null ? [] : Tide.events(_d, _fix);
+    }
+
+    // The next high (0) or low (1) water, or the height now (2), with the correction applied
+    function preview(i as Number) as String {
+        var now = Time.now().value();
+        if (i == 2) {
+            var v = _d == null || _d["h"] == null ? null : Tide.at(_d, _ev, _fix, now);
+            return v == null ? name : T.s(:now) + " " + Units.height(v) + " " + Units.name();
+        }
+        var next = coming();
+        for (var k = 0; k < next.size(); k++) {
+            if (next[k][2] == (i == 0)) {
+                return dayName(next[k][0]) + " " + Tide.clock(_d, next[k][0]) + "  " + Units.height(next[k][1]);
+            }
+        }
+        return name;
+    }
+
+    private function dayName(t) as String {
+        return T.day(Gregorian.utcInfo(new Time.Moment(t + _d["off"]), Time.FORMAT_SHORT).day_of_week - 1);
     }
 
     function onShow() as Void {
+        if (!isFavorite) { name = T.s(:here); }   // the language may have changed in the settings
         if (!_started) {
             _started = true;
             var limit = Time.now().value() - FRESH;
-            // for the current position the position itself has to be recent as well
-            if (_d == null || _d["at"] <= limit || (!isFavorite && Place.get()["at"] <= limit)) { load(); }
+            var old = _d == null || _d["at"] <= limit;
+            if (old && lat != null) { fetch(); }
+            // a recent GPS fix is good enough; the phone's location is worth improving
+            if (!isFavorite && (old || !_byGps || Place.get()["at"] <= limit)) { seek(); }
         }
     }
 
     function load() as Void {
-        if (!isFavorite) {
-            _msg = T.s(:gps);
-            Position.enableLocationEvents(Position.LOCATION_ONE_SHOT, method(:onPosition));
-        }
+        if (!isFavorite) { seek(); }
         if (lat != null) { fetch(); }
         WatchUi.requestUpdate();
     }
 
-    function onPosition(info as Position.Info) as Void {
-        if (info.position == null) {
-            if (lat == null) { _msg = T.s(:noGps); }
-        } else {
-            var deg = info.position.toDegrees();
-            var moved = lat == null || (deg[0] - lat).abs() > 0.02 || (deg[1] - lon).abs() > 0.02;
-            lat = deg[0].toFloat();
-            lon = deg[1].toFloat();
-            Place.save(lat, lon, Time.now().value(), null);
-            if (moved) { fetch(); }
-        }
+    private function seek() as Void {
+        if (_seeking) { return; }
+        _seeking = true;
+        if (lat == null) { _msg = null; }
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        _timer.start(method(:giveUp), GPS_WAIT, false);
+    }
+
+    private function stopSeeking() as Void {
+        if (!_seeking) { return; }
+        _seeking = false;
+        _timer.stop();
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+    }
+
+    function giveUp() as Void {
+        stopSeeking();
+        if (lat == null) { _msg = T.s(:noGps); }
         WatchUi.requestUpdate();
     }
 
-    private function spot() as Dictionary {
+    function onPosition(info as Position.Info) as Void {
+        if (!_seeking || info.position == null || info.accuracy == null || info.accuracy < Position.QUALITY_POOR) { return; }
+        stopSeeking();
+        var deg = info.position.toDegrees();
+        var moved = lat == null || (deg[0] - lat).abs() > 0.02 || (deg[1] - lon).abs() > 0.02;
+        lat = deg[0].toFloat();
+        lon = deg[1].toFloat();
+        _byGps = true;
+        Place.save(lat, lon, Time.now().value(), true);
+        if (moved) { fetch(); }
+        WatchUi.requestUpdate();
+    }
+
+    function spot() as Dictionary {
         return {"name" => name, "lat" => lat, "lon" => lon, "gps" => !isFavorite};
     }
 
     private function fetch() as Void {
         _msg = T.s(:loading);
-        Tide.request(spot(), method(:onData));
+        _spotNo++;
+        Tide.request(spot(), method(:onData), _spotNo);
     }
 
-    function onData(code as Number, data as Dictionary or String or Null) as Void {
+    function onData(code as Number, data as Dictionary or String or Null, spotNo) as Void {
+        if (spotNo != _spotNo) { return; }
         if (code == 200 && data instanceof Dictionary && data["hourly"] != null) {
             use(Tide.pack(data, spot()));
             _msg = null;
@@ -109,6 +178,11 @@ class ForecastView extends WatchUi.View {
     }
 
     private function pageCount() as Number {
+        return skyPage() + SKY_PAGES;
+    }
+
+    // The first sun and moon page
+    private function skyPage() as Number {
         var n = (coming().size() + ROWS - 1) / ROWS;
         return 2 + (n > 2 ? 2 : n);
     }
@@ -127,18 +201,19 @@ class ForecastView extends WatchUi.View {
         dc.clear();
         dc.setAntiAlias(true);
         var now = Time.now().value();
-        var level = _d == null || _d["h"] == null ? null : Tide.at(_d, now);
+        var level = _d == null || _d["h"] == null ? null : Tide.at(_d, _ev, _fix, now);
         if (level == null) {
             header(dc, 118);
             text(dc, 227, 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290), Graphics.COLOR_WHITE);
             var none = _d != null && _d["h"] == null && _msg == null;
-            text(dc, 227, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(none ? :noSea : :expired), Colors.DIM);
+            text(dc, 227, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(none ? :noSea : _seeking ? :gps : :expired), Colors.DIM);
             return;
         }
         if (_page >= pageCount()) { _page = pageCount() - 1; }
-        if (_page == 0) { drawNow(dc, now, level); }
-        else if (_page == 1) { drawCurve(dc, now, level); }
-        else { drawList(dc, (_page - 2) * ROWS); }
+        if (_page == 0) { drawCurve(dc, now, level); }
+        else if (_page == 1) { drawNow(dc, now, level); }
+        else if (_page < skyPage()) { drawList(dc, (_page - 2) * ROWS); }
+        else { drawSky(dc, now, (_page - skyPage()) * DAYS); }
         var n = pageCount();
         for (var i = 0; i < n; i++) {
             dc.setColor(i == _page ? Colors.HEADER : Colors.LINE, Graphics.COLOR_TRANSPARENT);
@@ -151,7 +226,7 @@ class ForecastView extends WatchUi.View {
         header(dc, 122);
         text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
         var up = next.size() > 0 ? next[0][2] : null;
-        text(dc, 227, 98, Graphics.FONT_XTINY, up == null ? "" : T.s(up ? :rising : :falling), Colors.ON_RED);
+        text(dc, 227, 98, Graphics.FONT_XTINY, up == null ? "" : T.s(up ? :rising : :falling) + source(), Colors.ON_RED);
 
         // arrow and current height
         var str = Units.height(level) + " " + Units.name();
@@ -163,13 +238,23 @@ class ForecastView extends WatchUi.View {
             dc.fillPolygon([[x - 20, 176 - 17 * s], [x + 20, 176 - 17 * s], [x, 176 + 17 * s]]);
         }
         text(dc, 227 + 20, 176, Graphics.FONT_LARGE, str, Colors.INK);
-        text(dc, 227, 220, Graphics.FONT_XTINY, T.s(:msl), Colors.DIM);
+        text(dc, 227, 220, Graphics.FONT_XTINY, T.s(_fix[2] == 0 ? :msl : :fixed), Colors.DIM);
 
         for (var i = 0; i < 3 && i < next.size(); i++) {
             row(dc, 266 + i * 42, next[i], Graphics.FONT_TINY, false);
         }
+        status(dc);
+    }
+
+    // Where the current position comes from; nothing for a saved spot
+    private function source() as String {
+        return isFavorite ? "" : "  ·  " + (_byGps ? "GPS" : T.s(:byPhone));
+    }
+
+    // Message, or when the data was downloaded
+    private function status(dc) as Void {
         var at = Gregorian.info(new Time.Moment(_d["at"]), Time.FORMAT_SHORT);
-        text(dc, 227, 398, Graphics.FONT_XTINY, _msg != null ? _msg
+        text(dc, 227, 398, Graphics.FONT_XTINY, _msg != null ? _msg : _seeking ? T.s(:gps)
             : T.s(:updated) + " " + at.hour.format("%02d") + ":" + at.min.format("%02d"), Colors.DIM);
     }
 
@@ -187,11 +272,14 @@ class ForecastView extends WatchUi.View {
 
     private function drawCurve(dc, now, level) as Void {
         header(dc, 118);
-        text(dc, 227, 58, Graphics.FONT_SMALL, T.s(:next24), Graphics.COLOR_WHITE);
-        text(dc, 227, 98, Graphics.FONT_XTINY, T.s(:now) + " " + Units.height(level) + " " + Units.name(), Colors.ON_RED);
+        text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
+        text(dc, 227, 98, Graphics.FONT_XTINY, T.s(:now) + " " + Units.height(level) + " " + Units.name() + source(), Colors.ON_RED);
+        status(dc);
 
         var start = now - 3 * 3600;
         if (start < _d["t0"]) { start = _d["t0"]; }
+        // data saved by an older version starts at midnight: a correction leaves its first hours empty
+        for (var i = 0; i < 4 && Tide.at(_d, _ev, _fix, start) == null; i++) { start += 1800; }
         var n = 48;   // half-hour steps
         var v = [];
         var min = null;
@@ -199,7 +287,7 @@ class ForecastView extends WatchUi.View {
         var minAt = 0;
         var maxAt = 0;
         for (var i = 0; i <= n; i++) {
-            var y = Tide.at(_d, start + i * 1800);
+            var y = Tide.at(_d, _ev, _fix, start + i * 1800);
             if (y == null) { break; }
             v.add(y);
             if (min == null || y < min) { min = y; minAt = start + i * 1800; }
@@ -254,6 +342,64 @@ class ForecastView extends WatchUi.View {
         if (x < 48 + half) { x = 48 + half; }
         if (x > 406 - half) { x = 406 - half; }
         text(dc, x, y + dy, Graphics.FONT_XTINY, str, Colors.INK);
+    }
+
+    // One row per day: sunrise over sunset, the moon's shape at noon, moonrise over moonset.
+    private function drawSky(dc, now, from as Number) as Void {
+        header(dc, 96);
+        text(dc, 227, 58, Graphics.FONT_TINY, T.s(:sky), Graphics.COLOR_WHITE);
+        var midnight = (now + _d["off"]) / 86400 * 86400 - _d["off"] + from * 86400;
+        var key = midnight + "," + lat + "," + lon;
+        if (_sky == null || !_sky[0].equals(key)) {
+            var rows = [];
+            for (var i = 0; i < DAYS; i++) {
+                var t = midnight + i * 86400;
+                rows.add([t, Sky.riseSet(false, t, lat, lon), Sky.phase(t + 43200), Sky.riseSet(true, t, lat, lon)]);
+            }
+            _sky = [key, rows];
+        }
+        for (var i = 0; i < DAYS; i++) {
+            var r = _sky[1][i];
+            var y = 138 + i * 72;
+            var day = Gregorian.utcInfo(new Time.Moment(r[0] + _d["off"]), Time.FORMAT_SHORT);
+            text(dc, 86, y - 14, Graphics.FONT_XTINY, T.day(day.day_of_week - 1), Colors.INK);
+            text(dc, 86, y + 14, Graphics.FONT_XTINY, day.day.toString(), Colors.DIM);
+            times(dc, 172, y, r[1]);
+            drawMoon(dc, 256, y, 21, r[2]);
+            times(dc, 344, y, r[3]);
+            if (i < DAYS - 1) {
+                dc.setColor(Colors.LINE, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(1);
+                dc.drawLine(60, y + 36, 394, y + 36);
+            }
+        }
+    }
+
+    // Rise with an up arrow over set with a down arrow
+    private function times(dc, x, y, rs as Array) as Void {
+        for (var i = 0; i < 2; i++) {
+            var cy = y - 14 + i * 28;
+            var s = i == 0 ? 1 : -1;
+            dc.setColor(i == 0 ? 0xD9480F : Colors.HEADER, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon([[x - 48, cy + 5 * s], [x - 34, cy + 5 * s], [x - 41, cy - 6 * s]]);
+            text(dc, x + 8, cy, Graphics.FONT_XTINY, rs[i] == null ? "--:--" : Tide.clock(_d, rs[i] + 30), Colors.INK);
+        }
+    }
+
+    // White is the lit part; seen from the southern hemisphere the moon is upside down.
+    private function drawMoon(dc, x, y, r, phase) as Void {
+        dc.setColor(0x8C8C8C, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, r);
+        var side = (phase < 180) == (lat >= 0) ? 1 : -1;
+        var edge = Sky.cos(phase);
+        var pts = [];
+        for (var a = -90; a <= 90; a += 15) { pts.add([x + side * r * Sky.cos(a), y + r * Sky.sin(a)]); }
+        for (var a = 75; a >= -75; a -= 15) { pts.add([x + side * edge * r * Sky.cos(a), y + r * Sky.sin(a)]); }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(pts);
+        dc.setColor(Colors.INK, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawCircle(x, y, r);
     }
 
     private function drawList(dc, from as Number) as Void {

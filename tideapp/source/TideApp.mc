@@ -15,10 +15,8 @@ class TideApp extends Application.AppBase {
 
     function getInitialView() {
         Favorites.mergeBundled();
-        Place.fromWeather();
-        LastFix.use();
-        var menu = new SpotMenu();
-        return [menu, new SpotMenuDelegate(menu)];
+        var view = new ForecastView(StartSpot.get());
+        return [view, new ForecastDelegate(view)];
     }
 
     (:glance)
@@ -56,18 +54,22 @@ module Units {
 // Hourly sea level as {"t0", "off", "at", "h"}; "h" is null where there is no sea.
 (:glance)
 module Tide {
-    function request(spot, cb) as Void {
+    // `context` comes back as the third argument of the callback; null leaves it out.
+    function request(spot, cb, context) as Void {
+        var options = {
+            :method => Communications.HTTP_REQUEST_METHOD_GET,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        };
+        if (context != null) { options.put(:context, context); }
         Communications.makeWebRequest("https://marine-api.open-meteo.com/v1/marine", {
             "latitude" => spot["lat"].format("%.4f"),
             "longitude" => spot["lon"].format("%.4f"),
             "hourly" => "sea_level_height_msl",
             "timeformat" => "unixtime",
             "timezone" => "auto",
-            "forecast_days" => "4"
-        }, {
-            :method => Communications.HTTP_REQUEST_METHOD_GET,
-            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
-        }, cb);
+            "forecast_days" => "4",
+            "past_days" => "1"   // a correction may need the hours before midnight
+        }, options, cb);
     }
 
     function key(spot) as String {
@@ -90,8 +92,39 @@ module Tide {
                 "h" => v == null || v[0] == null ? null : v};
     }
 
-    // Height at a moment, null outside the data.
-    function at(d, t) {
+    // High and low waters with the user's correction: [time, height, isHigh, time in the data].
+    function events(d, fix as Array) as Array {
+        var ev = extremes(d);
+        for (var i = 0; i < ev.size(); i++) {
+            var e = ev[i];
+            e.add(e[0]);
+            e[0] += fix[e[2] ? 0 : 1] * 60;
+            e[1] += fix[2] / 100.0;
+            if (i > 0 && e[0] < ev[i - 1][0] + 600) { e[0] = ev[i - 1][0] + 600; }   // keep the order
+        }
+        return ev;
+    }
+
+    // Height at a moment, null outside the data. `ev` comes from events(); between two of them
+    // the correction of the time changes gradually.
+    function at(d, ev as Array, fix as Array, t) {
+        var n = ev.size();
+        if (n > 0) {
+            var i = after(ev, t);
+            if (i == 0 || i < 0) {
+                var e = ev[i < 0 ? n - 1 : 0];
+                t -= e[0] - e[3];
+            } else {
+                var a = ev[i - 1];
+                var b = ev[i];
+                t = a[3] + (t - a[0]).toFloat() / (b[0] - a[0]) * (b[3] - a[3]);
+            }
+        }
+        var v = level(d, t);
+        return v == null ? null : v + fix[2] / 100.0;
+    }
+
+    function level(d, t) {
         var x = (t - d["t0"]) / 3600.0;
         var i = x.toNumber();
         var h = d["h"];
@@ -100,7 +133,7 @@ module Tide {
     }
 
     // High and low waters as [time, height, isHigh], placed between the hours with a parabola.
-    function events(d) as Array {
+    function extremes(d) as Array {
         var h = d["h"];
         var out = [];
         for (var i = 1; i + 1 < h.size(); i++) {
@@ -151,7 +184,7 @@ class TideGlance extends WatchUi.GlanceView {
 
     function initialize() {
         GlanceView.initialize();
-        Place.fromWeather();
+        Place.fromPhone();
         _spot = GlanceSpot.get();
         if (_spot != null) { _d = Tide.saved(_spot); }
     }
@@ -159,7 +192,7 @@ class TideGlance extends WatchUi.GlanceView {
     function onShow() as Void {
         if (_asked || _spot == null || (_d != null && Time.now().value() - _d["at"] < MAX_AGE)) { return; }
         _asked = true;
-        Tide.request(_spot, method(:onData));
+        Tide.request(_spot, method(:onData), null);
     }
 
     function onData(code as Number, data as Dictionary or String or Null) as Void {
@@ -183,10 +216,11 @@ class TideGlance extends WatchUi.GlanceView {
         }
         dc.drawText(0, h * 0.2, font, Draw.fit(dc, _spot["name"], font, dc.getWidth() * 0.92), just);
         var now = Time.now().value();
-        var level = _d == null || _d["h"] == null ? null : Tide.at(_d, now);
-        var ev = level == null ? [] : Tide.events(_d);
+        var fix = Fix.get(_spot);
+        var ev = _d == null || _d["h"] == null ? [] : Tide.events(_d, fix);
+        var level = ev.size() == 0 ? null : Tide.at(_d, ev, fix, now);
         var i = Tide.after(ev, now);
-        if (i < 0) {
+        if (i < 0 || level == null) {
             dc.setColor(0xAAAAAA, Graphics.COLOR_TRANSPARENT);
             var none = _d != null && _d["h"] == null;
             dc.drawText(0, h * 0.5, font, T.s(none ? :noSea : (_failed ? :failed : :loading)), just);

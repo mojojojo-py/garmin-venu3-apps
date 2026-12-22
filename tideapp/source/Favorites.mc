@@ -2,6 +2,25 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
+// The spot the app opens with: the last one viewed, else the one in the glance.
+// null stands for the current position.
+module StartSpot {
+    function get() {
+        var last = Application.Storage.getValue("last");
+        if (last != null && last.equals("")) { return null; }
+        var favs = Favorites.all();
+        var i = last == null ? -1 : Favorites.indexOf(favs, last);
+        if (i >= 0) { return favs[i]; }
+        // without a chosen spot the current position comes first, even before it is known
+        i = Favorites.indexOf(favs, Application.Storage.getValue("glance"));
+        return i >= 0 ? favs[i] : null;
+    }
+
+    function set(spot) as Void {
+        Application.Storage.setValue("last", spot == null ? "" : spot["name"]);
+    }
+}
+
 // Saved spots, kept in Storage as [{"name", "lat", "lon"}, ...].
 module Favorites {
 
