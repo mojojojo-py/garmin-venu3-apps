@@ -397,7 +397,7 @@ class ForecastView extends WatchUi.View {
             text(dc, 86, y - 14, Graphics.FONT_XTINY, T.day(day.day_of_week - 1), Colors.INK);
             text(dc, 86, y + 14, Graphics.FONT_XTINY, day.day.toString(), Colors.DIM);
             times(dc, 172, y, r[1]);
-            drawMoon(dc, 256, y, 21, r[2]);
+            Icon.moon(dc, 256, y, 21, r[2], lat >= 0);
             times(dc, 344, y, r[3]);
             if (i < DAYS - 1) {
                 dc.setColor(Colors.LINE, Graphics.COLOR_TRANSPARENT);
@@ -416,22 +416,6 @@ class ForecastView extends WatchUi.View {
             dc.fillPolygon([[x - 48, cy + 5 * s], [x - 34, cy + 5 * s], [x - 41, cy - 6 * s]]);
             text(dc, x + 8, cy, Graphics.FONT_XTINY, rs[i] == null ? "--:--" : Tide.clock(_d, rs[i] + 30), Colors.INK);
         }
-    }
-
-    // White is the lit part; seen from the southern hemisphere the moon is upside down.
-    private function drawMoon(dc, x, y, r, phase) as Void {
-        dc.setColor(0x8C8C8C, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y, r);
-        var side = (phase < 180) == (lat >= 0) ? 1 : -1;
-        var edge = Sky.cos(phase);
-        var pts = [];
-        for (var a = -90; a <= 90; a += 15) { pts.add([x + side * r * Sky.cos(a), y + r * Sky.sin(a)]); }
-        for (var a = 75; a >= -75; a -= 15) { pts.add([x + side * edge * r * Sky.cos(a), y + r * Sky.sin(a)]); }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(pts);
-        dc.setColor(Colors.INK, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(2);
-        dc.drawCircle(x, y, r);
     }
 
     private function drawList(dc, from as Number) as Void {

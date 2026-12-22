@@ -242,6 +242,9 @@ class OptionsDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         } else if (id == :fix) {
             FixEdit.menu(_view);
+        } else if (id == :about) {
+            var about = new AboutView();
+            WatchUi.pushView(about, new AboutDelegate(about), WatchUi.SLIDE_LEFT);
         } else if (id == :settings) {
             var menu = new SpotMenu();
             WatchUi.switchToView(menu, new SpotMenuDelegate(menu, _view), WatchUi.SLIDE_LEFT);
@@ -295,6 +298,7 @@ class ForecastDelegate extends WatchUi.BehaviorDelegate {
             m.addRow(T.s(:save), null, :save);
         }
         m.addRow(T.s(:settings), null, :settings);
+        m.addRow(T.s(:about), T.s(:aboutSub), :about);
         WatchUi.pushView(m, new OptionsDelegate(_view), WatchUi.SLIDE_UP);
         return true;
     }

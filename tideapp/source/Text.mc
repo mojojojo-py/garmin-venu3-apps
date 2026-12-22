@@ -16,6 +16,7 @@ module T {
         :noPhone => "Phone not connected", :failed => "Load failed",
         :rising => "Rising", :falling => "Falling", :high => "High", :low => "Low", :noSea => "No tide data here", :now => "now", :updated => "Updated",
         :msl => "from mean sea level", :table => "High and low", :sky => "Sun and moon", :fix => "Correction", :fixSub => "Times and height", :height => "Height", :fixed => "corrected height",
+        :about => "About", :aboutSub => "How to read the tides", :rise => "Rises", :sets => "Sets", :dataFrom => "Tide data", :placesFrom => "Area names", :notNav => "Not for navigation",
         :days => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     };
     const ID = {
@@ -29,6 +30,7 @@ module T {
         :noPhone => "HP tidak terhubung", :failed => "Gagal memuat",
         :rising => "Naik", :falling => "Turun", :high => "Pasang", :low => "Surut", :noSea => "Tidak ada data laut", :now => "kini", :updated => "Data",
         :msl => "dari muka laut rata-rata", :table => "Pasang dan surut", :sky => "Matahari/bulan", :fix => "Koreksi", :fixSub => "Waktu dan tinggi", :height => "Tinggi", :fixed => "tinggi terkoreksi",
+        :about => "Tentang", :aboutSub => "Cara membaca", :rise => "Terbit", :sets => "Terbenam", :dataFrom => "Data pasang surut", :placesFrom => "Nama daerah", :notNav => "Bukan untuk navigasi",
         :days => ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
     };
 
