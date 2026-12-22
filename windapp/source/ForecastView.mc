@@ -28,16 +28,24 @@ class ForecastView extends WatchUi.View {
     private var _msg = null;     // status or error
     private var _s as Float = 1.0;
     private var _started as Boolean = false;
+    private var _spotNo as Number = 0;   // goes up with every spot, so late answers for the previous one are dropped
 
     function initialize(spot) {
         View.initialize();
-        if (spot != null) {
-            isFavorite = true;
-            name = spot["name"];
-            lat = spot["lat"];
-            lon = spot["lon"];
-            _d = Application.Storage.getValue("fc:" + name);
-        }
+        open(spot);
+    }
+
+    // Shows another spot, or the current position when null. Loading starts in onShow.
+    function open(spot) as Void {
+        _spotNo++;
+        _page = 0;
+        _msg = null;
+        _started = false;
+        isFavorite = spot != null;
+        name = isFavorite ? spot["name"] : T.s(:here);
+        lat = isFavorite ? spot["lat"] : null;
+        lon = isFavorite ? spot["lon"] : null;
+        _d = isFavorite ? Application.Storage.getValue("fc:" + name) : null;
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -45,6 +53,7 @@ class ForecastView extends WatchUi.View {
     }
 
     function onShow() as Void {
+        if (!isFavorite) { name = T.s(:here); }   // the language may have changed in the settings
         if (!_started) {
             _started = true;
             if (_d == null || Time.now().value() - _d["at"] >= FRESH) { load(); }
@@ -64,6 +73,7 @@ class ForecastView extends WatchUi.View {
     }
 
     function onPosition(info as Position.Info) as Void {
+        if (isFavorite) { return; }   // another spot was opened while waiting for GPS
         if (info.position == null) {
             _msg = T.s(:noGps);
         } else {
@@ -91,11 +101,13 @@ class ForecastView extends WatchUi.View {
     private function request(url as String, params as Dictionary, cb) as Void {
         Communications.makeWebRequest(url, params, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
-            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON,
+            :context => _spotNo
         }, cb);
     }
 
-    function onForecast(code as Number, data as Dictionary or String or Null) as Void {
+    function onForecast(code as Number, data as Dictionary or String or Null, spotNo) as Void {
+        if (spotNo != _spotNo) { return; }
         if (code == 200 && data instanceof Dictionary && data["hourly"] != null) {
             var h = data["hourly"] as Dictionary;
             _d = {
@@ -119,7 +131,8 @@ class ForecastView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    function onMarine(code as Number, data as Dictionary or String or Null) as Void {
+    function onMarine(code as Number, data as Dictionary or String or Null, spotNo) as Void {
+        if (spotNo != _spotNo) { return; }
         if (code == 200 && data instanceof Dictionary && data["hourly"] != null && _d != null) {
             var h = data["hourly"] as Dictionary;
             // only use it when both series start at the same hour

@@ -5,11 +5,12 @@ import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Start screen: current position, the saved spots, and "add".
+// Settings, opened from the end of the options: current position, the saved spots, "add",
+// "update list" and "language".
 class SpotMenu extends RedMenu {
 
     function initialize() {
-        RedMenu.initialize(T.s(:locations));
+        RedMenu.initialize(T.s(:settings));
         fill();
     }
 
@@ -36,7 +37,7 @@ class SpotMenu extends RedMenu {
     }
 
     function relabel() as Void {
-        setTitle(new MenuTitle(T.s(:locations)));
+        setTitle(new MenuTitle(T.s(:settings)));
         (getItem(findItemById(:gps)) as RedItem).setTexts(T.s(:here), "GPS");
         (getItem(findItemById(:add)) as RedItem).setTexts(T.s(:add), T.s(:addSub));
         (getItem(findItemById(:sync)) as RedItem).setTexts(T.s(:sync), T.s(:syncSub));
@@ -51,19 +52,16 @@ class SpotMenu extends RedMenu {
         addRow(spot["name"], null, spot["name"]);
         addFooter();
     }
-
-    function removeSpot(name) as Void {
-        var i = findItemById(name);
-        if (i >= 0) { deleteItem(i); }
-    }
 }
 
 class SpotMenuDelegate extends WatchUi.Menu2InputDelegate {
     private var _menu;
+    private var _view;
 
-    function initialize(menu) {
+    function initialize(menu, view) {
         Menu2InputDelegate.initialize();
         _menu = menu;
+        _view = view;
     }
 
     function onSelect(item) as Void {
@@ -89,8 +87,9 @@ class SpotMenuDelegate extends WatchUi.Menu2InputDelegate {
             if (i < 0) { return; }
             spot = favs[i];
         }
-        var view = new ForecastView(spot);
-        WatchUi.pushView(view, new ForecastDelegate(view, _menu), WatchUi.SLIDE_LEFT);
+        StartSpot.set(spot);
+        _view.open(spot);
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
     }
 
     function onBack() as Void {
@@ -138,7 +137,7 @@ class EntryView extends WatchUi.View {
         } else if (_text == null || _text.length() == 0) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         } else if (_lat != null) {
-            _menu.addSpot(Favorites.add(_text, _lat, _lon));
+            Favorites.add(_text, _lat, _lon);
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         } else {
             _msg = T.s(:searching);
@@ -212,15 +211,13 @@ class PlaceDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-// Options for the open forecast: reload, units, save or delete.
+// Options for the open forecast: reload, units, save or delete, and the settings at the end.
 class OptionsDelegate extends WatchUi.Menu2InputDelegate {
     private var _view;
-    private var _menu;
 
-    function initialize(view, menu) {
+    function initialize(view) {
         Menu2InputDelegate.initialize();
         _view = view;
-        _menu = menu;
     }
 
     function onSelect(item) as Void {
@@ -237,12 +234,14 @@ class OptionsDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             _view.load();
         } else if (id == :save) {
-            WatchUi.switchToView(new EntryView(_menu, _view.lat, _view.lon), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
+            WatchUi.switchToView(new EntryView(null, _view.lat, _view.lon), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :delete) {
             Favorites.remove(_view.name);
-            _menu.removeSpot(_view.name);
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            _view.open(StartSpot.get());
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        } else if (id == :settings) {
+            var menu = new SpotMenu();
+            WatchUi.switchToView(menu, new SpotMenuDelegate(menu, _view), WatchUi.SLIDE_LEFT);
         }
     }
 }
@@ -258,12 +257,10 @@ module Net {
 
 class ForecastDelegate extends WatchUi.BehaviorDelegate {
     private var _view;
-    private var _menu;
 
-    function initialize(view, menu) {
+    function initialize(view) {
         BehaviorDelegate.initialize();
         _view = view;
-        _menu = menu;
     }
 
     function onNextPage() as Boolean {
@@ -291,7 +288,8 @@ class ForecastDelegate extends WatchUi.BehaviorDelegate {
         } else if (_view.lat != null) {
             m.addRow(T.s(:save), null, :save);
         }
-        WatchUi.pushView(m, new OptionsDelegate(_view, _menu), WatchUi.SLIDE_UP);
+        m.addRow(T.s(:settings), null, :settings);
+        WatchUi.pushView(m, new OptionsDelegate(_view), WatchUi.SLIDE_UP);
         return true;
     }
 }

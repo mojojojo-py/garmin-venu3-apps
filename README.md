@@ -4,11 +4,11 @@ Three apps and a watch face for the Garmin Venu 3, written in Monkey C with the 
 
 | Favorite Winds | Tide Forecast | Prayer Times | Atelier |
 |:---:|:---:|:---:|:---:|
-| <img src="windapp/screenshots/2-now.png" width="190" alt="Current wind, gusts and waves at Tarifa"> | <img src="tideapp/screenshots/3-24-hours.png" width="190" alt="24-hour tide curve with the highest and lowest point"> | <img src="prayerapp/screenshots/1-today.png" width="190" alt="Today's prayer times with the next one highlighted"> | <img src="watchface/screenshots/1-watch-face.png" width="190" alt="Watch face with time, date and health data"> |
+| <img src="windapp/screenshots/1-now.png" width="190" alt="Current wind, gusts and waves in Doha"> | <img src="tideapp/screenshots/3-24-hours.png" width="190" alt="24-hour tide curve with the highest and lowest point"> | <img src="prayerapp/screenshots/1-today.png" width="190" alt="Today's prayer times with the next one highlighted"> | <img src="watchface/screenshots/1-watch-face.png" width="190" alt="Watch face with time, date and health data"> |
 
 ## The apps
 
-- **Favorite Winds** (`windapp/`): wind, gusts, waves and temperature for saved spots or the current position, with a 24-hour chart and a multi-day table.
+- **Favorite Winds** (`windapp/`): wind, gusts, waves and temperature for saved spots or the current position, with a 24-hour chart and a multi-day table. It opens on the last spot you viewed; tap for the options, and choose Settings at the end to change the spot.
 - **Tide Forecast** (`tideapp/`): the current sea level, a 24-hour curve, and the coming high and low tides. The glance follows the last known position.
 - **Prayer Times** (`prayerapp/`): times calculated on the watch, so it needs no connection. It has several calculation methods, reminders, a qibla compass, and Gregorian and Hijri dates.
 - **Atelier** (`watchface/`): a watch face with heart rate, Body Battery, stress, temperature and steps. It has an always-on mode and a choice of accent colors.

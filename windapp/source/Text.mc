@@ -6,7 +6,7 @@ import Toybox.System;
 (:glance)
 module T {
     const EN = {
-        :locations => "Locations", :here => "My location", :add => "Add location", :addSub => "Search city or beach",
+        :settings => "Settings", :here => "My location", :add => "Add location", :addSub => "Search city or beach",
         :sync => "Update list", :syncSub => "From online list", :spots => "spots",
         :listDone => "List updated", :listEmpty => "List is empty", :listKept => "Your list is unchanged",
         :language => "Language", :langName => "English",
@@ -19,7 +19,7 @@ module T {
         :days => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     };
     const ID = {
-        :locations => "Lokasi", :here => "Lokasi saya", :add => "Tambah lokasi", :addSub => "Cari kota atau pantai",
+        :settings => "Pengaturan", :here => "Lokasi saya", :add => "Tambah lokasi", :addSub => "Cari kota atau pantai",
         :sync => "Perbarui daftar", :syncSub => "Dari daftar online", :spots => "spot",
         :listDone => "Daftar diperbarui", :listEmpty => "Daftar kosong", :listKept => "Daftarmu tidak berubah",
         :language => "Bahasa", :langName => "Indonesia",

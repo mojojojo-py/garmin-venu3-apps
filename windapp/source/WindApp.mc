@@ -11,8 +11,8 @@ class WindApp extends Application.AppBase {
 
     function getInitialView() {
         Favorites.mergeBundled();
-        var menu = new SpotMenu();
-        return [menu, new SpotMenuDelegate(menu)];
+        var view = new ForecastView(StartSpot.get());
+        return [view, new ForecastDelegate(view)];
     }
 
     (:glance)
