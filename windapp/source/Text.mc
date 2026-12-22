@@ -12,10 +12,10 @@ module T {
         :language => "Language", :langName => "English",
         :searching => "Searching...", :notFound => "Not found", :pick => "Choose",
         :options => "Options", :reload => "Reload", :unit => "Units", :widget => "Show in glance", :active => "Active", :openApp => "Open the app first", :save => "Save favorite", :delete => "Delete favorite",
-        :gps => "Finding GPS...", :noGps => "No GPS signal", :loading => "Loading...", :expired => "Data expired",
+        :hereSub => "GPS or phone location", :byPhone => "Phone loc.", :gps => "Finding GPS...", :noGps => "No GPS signal", :loading => "Loading...", :expired => "Data expired",
         :noPhone => "Phone not connected", :failed => "Load failed",
         :gusts => "Gusts", :waves => "Waves", :updated => "Updated", :next24 => "24 hours",
-        :maxGust => "Max gust", :legend => "Gray = gusts", :gustCol => "gust",
+        :maxGust => "Max gust", :legend => "Gray = gusts", :humidity => "Humidity", :now => "Now", :gustCol => "gust",
         :days => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     };
     const ID = {
@@ -25,10 +25,10 @@ module T {
         :language => "Bahasa", :langName => "Indonesia",
         :searching => "Mencari...", :notFound => "Tidak ditemukan", :pick => "Pilih",
         :options => "Opsi", :reload => "Muat ulang", :unit => "Satuan", :widget => "Tampilkan di widget", :active => "Aktif", :openApp => "Buka aplikasinya dulu", :save => "Simpan favorit", :delete => "Hapus favorit",
-        :gps => "Mencari GPS...", :noGps => "GPS tidak ada sinyal", :loading => "Memuat...", :expired => "Data kedaluwarsa",
+        :hereSub => "GPS atau lokasi HP", :byPhone => "Lokasi HP", :gps => "Mencari GPS...", :noGps => "GPS tidak ada sinyal", :loading => "Memuat...", :expired => "Data kedaluwarsa",
         :noPhone => "HP tidak terhubung", :failed => "Gagal memuat",
         :gusts => "Hembusan", :waves => "Ombak", :updated => "Data", :next24 => "24 jam",
-        :maxGust => "Hembusan maks", :legend => "Abu-abu = hembusan", :gustCol => "maks",
+        :maxGust => "Hembusan maks", :legend => "Abu-abu = hembusan", :humidity => "Kelembapan", :now => "Sekarang", :gustCol => "maks",
         :days => ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
     };
 

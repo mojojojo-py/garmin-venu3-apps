@@ -6,15 +6,18 @@ import Toybox.Math;
 import Toybox.Position;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Pages: 0 = this hour, 1 = 24 h chart, 2.. = table with one row per 3 h.
+// Pages: 0 = this hour, 1 = 24 h wind, 2 = 24 h humidity, 3.. = table with one row per 3 h.
 class ForecastView extends WatchUi.View {
 
     private const HOURS = 72;
     private const ROWS = 6;
     // Saves battery: data this new is not downloaded again on opening; "Reload" always downloads.
     private const FRESH = 1800;
+    // Indoors GPS never answers, so stop looking after this many milliseconds.
+    private const GPS_WAIT = 60000;
     private const C_DIM = Colors.DIM;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
@@ -24,11 +27,14 @@ class ForecastView extends WatchUi.View {
     public var isFavorite as Boolean = false;
 
     private var _page as Number = 0;
-    private var _d = null;       // {"t0","off","ws","wg","wd","tc","wh","at"}
+    private var _d = null;       // {"t0","off","ws","wg","wd","tc","rh","wh","at","lat","lon"}
     private var _msg = null;     // status or error
     private var _s as Float = 1.0;
     private var _started as Boolean = false;
-    private var _spotNo as Number = 0;   // goes up with every spot, so late answers for the previous one are dropped
+    private var _spotNo as Number = 0;   // goes up with every spot and download, so late answers are dropped
+    private var _seeking as Boolean = false;   // GPS is on
+    private var _byGps as Boolean = false;     // the current position is a GPS fix
+    private var _timer as Timer.Timer = new Timer.Timer();
 
     function initialize(spot) {
         View.initialize();
@@ -37,15 +43,19 @@ class ForecastView extends WatchUi.View {
 
     // Shows another spot, or the current position when null. Loading starts in onShow.
     function open(spot) as Void {
+        stopSeeking();
         _spotNo++;
         _page = 0;
         _msg = null;
         _started = false;
         isFavorite = spot != null;
         name = isFavorite ? spot["name"] : T.s(:here);
-        lat = isFavorite ? spot["lat"] : null;
-        lon = isFavorite ? spot["lon"] : null;
-        _d = isFavorite ? Application.Storage.getValue("fc:" + name) : null;
+        var at = isFavorite ? spot : Here.update();
+        lat = at == null ? null : at["lat"];
+        lon = at == null ? null : at["lon"];
+        _byGps = !isFavorite && at != null && at["gps"];
+        _d = Application.Storage.getValue(key());
+        if (!isFavorite && _d != null && (at == null || !Here.near(_d, lat, lon, 0.05))) { _d = null; }
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -56,41 +66,69 @@ class ForecastView extends WatchUi.View {
         if (!isFavorite) { name = T.s(:here); }   // the language may have changed in the settings
         if (!_started) {
             _started = true;
-            if (_d == null || Time.now().value() - _d["at"] >= FRESH) { load(); }
+            var limit = Time.now().value() - FRESH;
+            var old = _d == null || _d["at"] <= limit || _d["rh"] == null;   // "rh" is missing in data of older versions
+            if (old && lat != null) { fetch(); }
+            // a recent GPS fix is good enough; the phone's location is worth improving
+            if (!isFavorite && (old || !_byGps || Here.get()["at"] <= limit)) { seek(); }
         }
+    }
+
+    private function key() as String {
+        return isFavorite ? "fc:" + name : "fc:@gps";
     }
 
     // ---------------------------------------------------------------- loading
 
     function load() as Void {
-        if (!isFavorite) {
-            _msg = T.s(:gps);
-            Position.enableLocationEvents(Position.LOCATION_ONE_SHOT, method(:onPosition));
-        } else {
-            fetch();
-        }
+        if (!isFavorite) { seek(); }
+        if (lat != null) { fetch(); }
+        WatchUi.requestUpdate();
+    }
+
+    // The watch cannot tell indoors from outdoors: the phone's location is used at once,
+    // and GPS replaces it when a fix comes in.
+    private function seek() as Void {
+        if (_seeking) { return; }
+        _seeking = true;
+        if (lat == null) { _msg = null; }
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        _timer.start(method(:giveUp), GPS_WAIT, false);
+    }
+
+    private function stopSeeking() as Void {
+        if (!_seeking) { return; }
+        _seeking = false;
+        _timer.stop();
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+    }
+
+    function giveUp() as Void {
+        stopSeeking();
+        if (lat == null) { _msg = T.s(:noGps); }
         WatchUi.requestUpdate();
     }
 
     function onPosition(info as Position.Info) as Void {
-        if (isFavorite) { return; }   // another spot was opened while waiting for GPS
-        if (info.position == null) {
-            _msg = T.s(:noGps);
-        } else {
-            var deg = info.position.toDegrees();
-            lat = deg[0].toFloat();
-            lon = deg[1].toFloat();
-            fetch();
-        }
+        if (!_seeking || info.position == null || info.accuracy == null || info.accuracy < Position.QUALITY_POOR) { return; }
+        stopSeeking();
+        var deg = info.position.toDegrees();
+        var moved = lat == null || !Here.near({"lat" => lat, "lon" => lon}, deg[0], deg[1], 0.02);
+        lat = deg[0].toFloat();
+        lon = deg[1].toFloat();
+        _byGps = true;
+        Here.save(lat, lon, Time.now().value(), true);
+        if (moved) { fetch(); }
         WatchUi.requestUpdate();
     }
 
     private function fetch() as Void {
+        _spotNo++;
         _msg = T.s(:loading);
         request("https://api.open-meteo.com/v1/forecast", {
             "latitude" => lat.format("%.4f"),
             "longitude" => lon.format("%.4f"),
-            "hourly" => "wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m",
+            "hourly" => "wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,relative_humidity_2m",
             "wind_speed_unit" => "kn",
             "timeformat" => "unixtime",
             "timezone" => "auto",
@@ -113,7 +151,8 @@ class ForecastView extends WatchUi.View {
             _d = {
                 "t0" => h["time"][0], "off" => data["utc_offset_seconds"], "at" => Time.now().value(),
                 "ws" => h["wind_speed_10m"], "wg" => h["wind_gusts_10m"],
-                "wd" => h["wind_direction_10m"], "tc" => h["temperature_2m"], "wh" => null
+                "wd" => h["wind_direction_10m"], "tc" => h["temperature_2m"], "rh" => h["relative_humidity_2m"], "wh" => null,
+                "lat" => lat, "lon" => lon
             };
             _msg = null;
             save();
@@ -145,15 +184,13 @@ class ForecastView extends WatchUi.View {
     }
 
     private function save() as Void {
-        if (isFavorite) {
-            Application.Storage.setValue("fc:" + name, _d);
-        }
+        Application.Storage.setValue(key(), _d);
     }
 
     // ---------------------------------------------------------------- paging
 
     private function pageCount() as Number {
-        return 2 + HOURS / 3 / ROWS;
+        return 3 + HOURS / 3 / ROWS;
     }
 
     function turn(delta as Number) as Void {
@@ -182,7 +219,7 @@ class ForecastView extends WatchUi.View {
         if (_d == null || first >= _d["ws"].size()) {
             header(dc, 118);
             text(dc, cx, 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290 * _s), Graphics.COLOR_WHITE);
-            text(dc, cx, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(:expired), C_DIM);
+            text(dc, cx, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(_seeking ? :gps : :expired), C_DIM);
             return;
         }
 
@@ -190,8 +227,10 @@ class ForecastView extends WatchUi.View {
             drawNow(dc, cx, first);
         } else if (_page == 1) {
             drawChart(dc, cx, first);
+        } else if (_page == 2) {
+            drawHumidity(dc, cx, first);
         } else {
-            drawTable(dc, cx, first + (_page - 2) * ROWS * 3);
+            drawTable(dc, cx, first + (_page - 3) * ROWS * 3);
         }
         drawDots(dc);
     }
@@ -201,7 +240,7 @@ class ForecastView extends WatchUi.View {
         var wd = _d["wd"][i];
         header(dc, 122);
         text(dc, cx, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270 * _s), Graphics.COLOR_WHITE);
-        text(dc, cx, 98, Graphics.FONT_XTINY, dayHour(i) + ".00", Colors.ON_RED);
+        text(dc, cx, 98, Graphics.FONT_XTINY, dayHour(i) + ".00" + (isFavorite ? "" : "  ·  " + (_byGps ? "GPS" : T.s(:byPhone))), Colors.ON_RED);
 
         // direction dial on the left, speed on the right
         var ax = 118 * _s;
@@ -229,6 +268,7 @@ class ForecastView extends WatchUi.View {
 
         var at = Gregorian.info(new Time.Moment(_d["at"]), Time.FORMAT_SHORT);
         var status = _msg != null ? _msg : T.s(:updated) + " " + at.hour.format("%02d") + "." + at.min.format("%02d");
+        if (_msg == null && _seeking) { status = T.s(:gps); }
         text(dc, cx, 400, Graphics.FONT_XTINY, status, C_DIM);
     }
 
@@ -269,6 +309,45 @@ class ForecastView extends WatchUi.View {
             }
         }
         text(dc, cx, 394, Graphics.FONT_XTINY, T.s(:legend), C_DIM);
+    }
+
+    // Relative humidity for the next 24 hours, on a fixed scale of 0 to 100 %.
+    private function drawHumidity(dc, cx, first as Number) as Void {
+        var rh = _d["rh"];
+        header(dc, 118);
+        text(dc, cx, 58, Graphics.FONT_SMALL, T.s(:humidity), Graphics.COLOR_WHITE);
+        var now = rh == null ? null : rh[first];
+        text(dc, cx, 98, Graphics.FONT_XTINY, T.s(:now) + " " + (now == null ? "--" : now.format("%d") + "%"), Colors.ON_RED);
+        if (rh == null) {
+            text(dc, cx, 235, Graphics.FONT_TINY, _msg != null ? _msg : "--", C_DIM);
+            return;
+        }
+        var n = rh.size() - first;
+        if (n > 24) { n = 24; }
+        var x0 = 65 * _s;
+        var step = 13.5 * _s;
+        var base = 335 * _s;
+        var height = 200 * _s;
+        dc.setColor(0xF1F1F1, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x0 - 12 * _s, base - height - 10 * _s, 24 * step + 20 * _s, height + 14 * _s, 12 * _s);
+        var low = null;
+        var high = null;
+        for (var i = 0; i < n; i++) {
+            var v = rh[first + i];
+            var x = x0 + i * step;
+            if (v != null) {
+                if (low == null || v < low) { low = v; }
+                if (high == null || v > high) { high = v; }
+                dc.setColor(0x2F8FD0, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(x, base - v / 100.0 * height, 10 * _s, v / 100.0 * height);
+            }
+            if (i % 6 == 0) {
+                text(dc, x + 5 * _s, 356, Graphics.FONT_XTINY, hourOf(first + i).format("%02d"), C_DIM);
+            }
+        }
+        if (low != null) {
+            text(dc, cx, 394, Graphics.FONT_XTINY, "Min " + low.format("%d") + "%  ·  Max " + high.format("%d") + "%", C_DIM);
+        }
     }
 
     private function drawTable(dc, cx, start as Number) as Void {

@@ -21,7 +21,7 @@ class SpotMenu extends RedMenu {
     }
 
     private function fill() as Void {
-        addRow(T.s(:here), "GPS", :gps);
+        addRow(T.s(:here), T.s(:hereSub), :gps);
         var favs = Favorites.all();
         for (var i = 0; i < favs.size(); i++) {
             addRow(favs[i]["name"], null, favs[i]["name"]);
@@ -38,7 +38,7 @@ class SpotMenu extends RedMenu {
 
     function relabel() as Void {
         setTitle(new MenuTitle(T.s(:settings)));
-        (getItem(findItemById(:gps)) as RedItem).setTexts(T.s(:here), "GPS");
+        (getItem(findItemById(:gps)) as RedItem).setTexts(T.s(:here), T.s(:hereSub));
         (getItem(findItemById(:add)) as RedItem).setTexts(T.s(:add), T.s(:addSub));
         (getItem(findItemById(:sync)) as RedItem).setTexts(T.s(:sync), T.s(:syncSub));
         (getItem(findItemById(:lang)) as RedItem).setTexts(T.s(:language), T.s(:langName));
