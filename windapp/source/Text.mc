@@ -16,6 +16,7 @@ module T {
         :noPhone => "Phone not connected", :failed => "Load failed",
         :gusts => "Gusts", :waves => "Waves", :updated => "Updated", :next24 => "24 hours",
         :maxGust => "Max gust", :legend => "Gray = gusts", :humidity => "Humidity", :now => "Now", :gustCol => "gust",
+        :about => "About", :aboutSub => "Bft scale", :waveHeight => "Wave height", :dataFrom => "Forecast data", :placesFrom => "Area names",
         :days => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     };
     const ID = {
@@ -29,6 +30,7 @@ module T {
         :noPhone => "HP tidak terhubung", :failed => "Gagal memuat",
         :gusts => "Hembusan", :waves => "Ombak", :updated => "Data", :next24 => "24 jam",
         :maxGust => "Hembusan maks", :legend => "Abu-abu = hembusan", :humidity => "Kelembapan", :now => "Sekarang", :gustCol => "maks",
+        :about => "Tentang", :aboutSub => "Skala Bft", :waveHeight => "Tinggi ombak", :dataFrom => "Data prakiraan", :placesFrom => "Nama daerah",
         :days => ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
     };
 

@@ -213,6 +213,13 @@ class ForecastView extends WatchUi.View {
 
     // ---------------------------------------------------------------- paging
 
+    // Beaufort number of the wind now, null when unknown
+    function bft() {
+        var i = _d == null ? -1 : (Time.now().value() - _d["t0"]) / 3600;
+        var ws = i < 0 || i >= _d["ws"].size() ? null : _d["ws"][i];
+        return ws == null ? null : beaufort(ws);
+    }
+
     private function pageCount() as Number {
         return 3 + HOURS / 3 / ROWS;
     }
@@ -296,7 +303,7 @@ class ForecastView extends WatchUi.View {
 
         var dir = wd == null ? "--" : Wind.compass(wd) + " " + wd.format("%d") + "°";
         chip(dc, cx, 278, Graphics.FONT_TINY, T.s(:gusts) + " " + Units.speed(_d["wg"][i]) + " " + Units.name(), Wind.color(_d["wg"][i]));
-        text(dc, cx, 322, Graphics.FONT_TINY, dir + "  ·  Bft " + beaufort(ws), Colors.INK);
+        text(dc, cx, 322, Graphics.FONT_TINY, dir + "  ·  Bft " + (ws == null ? "--" : beaufort(ws)), Colors.INK);
 
         // temperature, humidity and wave height, the last two behind an icon
         var parts = [];
@@ -324,8 +331,8 @@ class ForecastView extends WatchUi.View {
         var x = cx - w / 2;
         for (var i = 0; i < parts.size(); i++) {
             var icon = parts[i][0];
-            if (icon == :drop) { drawDrop(dc, x + 9 * _s, y * _s); }
-            else if (icon == :wave) { drawWave(dc, x, y * _s); }
+            if (icon == :drop) { Icon.drop(dc, x + 9 * _s, y * _s, _s); }
+            else if (icon == :wave) { Icon.wave(dc, x, y * _s, _s); }
             x += iconWidth(icon);
             dc.setColor(Colors.INK, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, y * _s, font, parts[i][1], Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -343,32 +350,6 @@ class ForecastView extends WatchUi.View {
 
     private function iconWidth(icon) {
         return icon == null ? 0 : (icon == :drop ? 24 : 36) * _s;
-    }
-
-    // Water drop: humidity
-    private function drawDrop(dc, x, y) as Void {
-        dc.setColor(Colors.WATER, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y + 4 * _s, 9 * _s);
-        dc.fillPolygon([[x, y - 14 * _s], [x + 8.2 * _s, y + 0.5 * _s], [x - 8.2 * _s, y + 0.5 * _s]]);
-    }
-
-    // Two wavy lines: wave height
-    private function drawWave(dc, x, y) as Void {
-        dc.setColor(Colors.WATER, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(3);
-        for (var k = 0; k < 2; k++) {
-            var cy = y + (k == 0 ? -4 : 6) * _s;
-            var px = x;
-            var py = cy;
-            for (var a = 1; a <= 14; a++) {
-                var nx = x + a * 2 * _s;
-                var ny = cy - 3.5 * _s * Math.sin(a * Math.PI / 3.5);
-                dc.drawLine(px, py, nx, ny);
-                px = nx;
-                py = ny;
-            }
-        }
-        dc.setPenWidth(1);
     }
 
     private function drawChart(dc, cx, first as Number) as Void {
@@ -534,13 +515,12 @@ class ForecastView extends WatchUi.View {
         return T.day(t.day_of_week - 1) + " " + t.hour.format("%02d");
     }
 
-    private function beaufort(kn) as String {
-        if (kn == null) { return "--"; }
+    private function beaufort(kn) as Number {
         var limits = [1, 4, 7, 11, 17, 22, 28, 34, 41, 48, 56, 64];
         var v = (kn + 0.5).toNumber();
         for (var i = 0; i < limits.size(); i++) {
-            if (v < limits[i]) { return i.toString(); }
+            if (v < limits[i]) { return i; }
         }
-        return "12";
+        return 12;
     }
 }
