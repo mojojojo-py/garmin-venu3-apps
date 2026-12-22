@@ -1,0 +1,55 @@
+# Garmin Venu 3 apps
+
+Three apps and a watch face for the Garmin Venu 3, written in Monkey C with the Connect IQ SDK. The apps are in English and Indonesian.
+
+| Favorite Winds | Tide Forecast | Prayer Times | Atelier |
+|:---:|:---:|:---:|:---:|
+| <img src="windapp/screenshots/2-now.png" width="190" alt="Current wind, gusts and waves at Tarifa"> | <img src="tideapp/screenshots/3-24-hours.png" width="190" alt="24-hour tide curve with the highest and lowest point"> | <img src="prayerapp/screenshots/1-today.png" width="190" alt="Today's prayer times with the next one highlighted"> | <img src="watchface/screenshots/1-watch-face.png" width="190" alt="Watch face with time, date and health data"> |
+
+## The apps
+
+- **Favorite Winds** (`windapp/`): wind, gusts, waves and temperature for saved spots or the current position, with a 24-hour chart and a multi-day table.
+- **Tide Forecast** (`tideapp/`): the current sea level, a 24-hour curve, and the coming high and low tides. The glance follows the last known position.
+- **Prayer Times** (`prayerapp/`): times calculated on the watch, so it needs no connection. It has several calculation methods, reminders, a qibla compass, and Gregorian and Hijri dates.
+- **Atelier** (`watchface/`): a watch face with heart rate, Body Battery, stress, temperature and steps. It has an always-on mode and a choice of accent colors.
+
+Each folder builds on its own. More screens are in each app's `screenshots/` folder.
+
+## Battery use
+
+The wind and tide apps download only when you look at them, and only when the saved data is old enough:
+
+| | Glance | Opening a spot |
+|---|---|---|
+| Favorite Winds | 30 minutes | 30 minutes |
+| Tide Forecast | 6 hours | 30 minutes |
+
+## Build
+
+You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/) with the `venu3` device, and a developer key saved as `developer_key.der` in the repository root. Keep the key private; `.gitignore` excludes it.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build_app.ps1 windapp FavoriteWinds
+```
+
+With the watch connected over USB:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_to_watch.ps1 windapp\bin\FavoriteWinds.prg
+```
+
+## Your own spots
+
+Edit `resources/favorites.json` in `windapp/` and `tideapp/`. To change spots without rebuilding, put a text file like [`examples/spots.txt`](examples/spots.txt) online, set its HTTPS address as `ListUrl` in each app's `resources/resources.xml`, and build once. The apps' menu then loads the list from there.
+
+## Data and accuracy
+
+- Weather and sea data come from [Open-Meteo](https://open-meteo.com/). Its free API is for non-commercial use.
+- Tides come from an ocean model, not from official tide tables. **Do not use them for navigation.**
+- Prayer times can differ from your local timetable by a few minutes. Each one can be adjusted in the settings.
+
+## Credits
+
+The watch face uses Barlow Condensed, under the [SIL Open Font License](fonts/OFL.txt).
+
+This is an independent project, not affiliated with or endorsed by Garmin. Garmin, Venu and Connect IQ are trademarks of Garmin Ltd. or its subsidiaries.

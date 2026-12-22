@@ -1,0 +1,10 @@
+<resources>
+    <strings>
+        <string id="AppName">Favorite Winds</string>
+        <string id="ListUrl" translatable="false">https://example.com/spots.txt</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    </drawables>
+    <jsonData id="Favorites" filename="favorites.json"/>
+</resources>

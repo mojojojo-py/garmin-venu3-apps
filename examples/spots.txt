@@ -1,0 +1,7 @@
+# One spot per line: a name, or a name with coordinates
+Tarifa | 36.0143, -5.6044
+Essaouira | 31.5085, -9.7595
+Bloubergstrand | -33.8, 18.46
+Sanur | -8.675, 115.2611
+Ho'okipa | 20.933, -156.358
+St Ives

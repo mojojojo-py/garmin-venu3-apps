@@ -1,0 +1,297 @@
+import Toybox.Application;
+import Toybox.Communications;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+// Start screen: current position, the saved spots, and "add".
+class SpotMenu extends RedMenu {
+
+    function initialize() {
+        RedMenu.initialize(T.s(:locations));
+        fill();
+    }
+
+    // Reloads every row from storage.
+    function rebuild() as Void {
+        while (getItem(0) != null) { deleteItem(0); }
+        fill();
+    }
+
+    private function fill() as Void {
+        addRow(T.s(:here), "GPS", :gps);
+        var favs = Favorites.all();
+        for (var i = 0; i < favs.size(); i++) {
+            addRow(favs[i]["name"], null, favs[i]["name"]);
+        }
+        addFooter();
+    }
+
+    // "Add", "update list" and "language" always stay below the spots.
+    private function addFooter() as Void {
+        addRow(T.s(:add), T.s(:addSub), :add);
+        addRow(T.s(:sync), T.s(:syncSub), :sync);
+        addRow(T.s(:language), T.s(:langName), :lang);
+    }
+
+    function relabel() as Void {
+        setTitle(new MenuTitle(T.s(:locations)));
+        (getItem(findItemById(:gps)) as RedItem).setTexts(T.s(:here), "GPS");
+        (getItem(findItemById(:add)) as RedItem).setTexts(T.s(:add), T.s(:addSub));
+        (getItem(findItemById(:sync)) as RedItem).setTexts(T.s(:sync), T.s(:syncSub));
+        (getItem(findItemById(:lang)) as RedItem).setTexts(T.s(:language), T.s(:langName));
+        WatchUi.requestUpdate();
+    }
+
+    function addSpot(spot as Dictionary) as Void {
+        deleteItem(findItemById(:lang));
+        deleteItem(findItemById(:sync));
+        deleteItem(findItemById(:add));
+        addRow(spot["name"], null, spot["name"]);
+        addFooter();
+    }
+
+    function removeSpot(name) as Void {
+        var i = findItemById(name);
+        if (i >= 0) { deleteItem(i); }
+    }
+}
+
+class SpotMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _menu;
+
+    function initialize(menu) {
+        Menu2InputDelegate.initialize();
+        _menu = menu;
+    }
+
+    function onSelect(item) as Void {
+        var id = item.getId();
+        if (id == :add) {
+            var entry = new EntryView(_menu, null, null);
+            WatchUi.pushView(entry, new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        if (id == :sync) {
+            WatchUi.pushView(new SyncView(_menu), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        if (id == :lang) {
+            T.toggle();
+            _menu.relabel();
+            return;
+        }
+        var spot = null;
+        if (id != :gps) {
+            var favs = Favorites.all();
+            var i = Favorites.indexOf(favs, id);
+            if (i < 0) { return; }
+            spot = favs[i];
+        }
+        var view = new ForecastView(spot);
+        WatchUi.pushView(view, new ForecastDelegate(view, _menu), WatchUi.SLIDE_LEFT);
+    }
+
+    function onBack() as Void {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}
+
+// Hosts the text picker. The picker closes itself after input, so this view sits
+// underneath, waits for the text, then either searches for the place or, when it was
+// given coordinates, saves them under the entered name.
+class EntryView extends WatchUi.View {
+    private var _menu;
+    private var _lat;
+    private var _lon;
+    private var _asked as Boolean = false;
+    private var _text = null;
+    private var _msg as String = "";
+    private var _timer;
+
+    function initialize(menu, lat, lon) {
+        View.initialize();
+        _menu = menu;
+        _lat = lat;
+        _lon = lon;
+        _timer = new Timer.Timer();
+    }
+
+    function setText(t as String) as Void {
+        _text = t;
+    }
+
+    function onShow() as Void {
+        // changing the view stack from inside onShow is unsafe, so defer it
+        _timer.start(method(:step), 100, false);
+    }
+
+    function onHide() as Void {
+        _timer.stop();
+    }
+
+    function step() as Void {
+        if (!_asked) {
+            _asked = true;
+            WatchUi.pushView(new WatchUi.TextPicker(""), new EntryDelegate(self), WatchUi.SLIDE_UP);
+        } else if (_text == null || _text.length() == 0) {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        } else if (_lat != null) {
+            _menu.addSpot(Favorites.add(_text, _lat, _lon));
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        } else {
+            _msg = T.s(:searching);
+            WatchUi.requestUpdate();
+            Communications.makeWebRequest("https://geocoding-api.open-meteo.com/v1/search",
+                {"name" => _text, "count" => "8", "language" => "en", "format" => "json"},
+                {:method => Communications.HTTP_REQUEST_METHOD_GET,
+                 :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON},
+                method(:onPlaces));
+        }
+    }
+
+    function onPlaces(code as Number, data as Dictionary or String or Null) as Void {
+        if (code != 200) {
+            _msg = Net.errorText(code);
+        } else if (!(data instanceof Dictionary) || data["results"] == null) {
+            _msg = T.s(:notFound);
+        } else {
+            var results = data["results"] as Array;
+            var m = new RedMenu(T.s(:pick));
+            for (var i = 0; i < results.size(); i++) {
+                var r = results[i];
+                var sub = r["admin1"] != null ? r["admin1"] : "";
+                if (r["country_code"] != null) {
+                    sub += (sub.length() > 0 ? ", " : "") + r["country_code"];
+                }
+                m.addRow(r["name"], sub, i);
+            }
+            WatchUi.switchToView(m, new PlaceDelegate(_menu, results), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        dc.setColor(Colors.INK, Colors.BG);
+        dc.clear();
+        dc.drawText(dc.getWidth() / 2, dc.getHeight() / 2, Graphics.FONT_SMALL, _msg,
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+}
+
+class EntryDelegate extends WatchUi.TextPickerDelegate {
+    private var _host;
+
+    function initialize(host) {
+        TextPickerDelegate.initialize();
+        _host = host;
+    }
+
+    function onTextEntered(text as String, changed as Boolean) as Boolean {
+        _host.setText(text);
+        return true;
+    }
+}
+
+class PlaceDelegate extends WatchUi.Menu2InputDelegate {
+    private var _menu;
+    private var _results as Array;
+
+    function initialize(menu, results as Array) {
+        Menu2InputDelegate.initialize();
+        _menu = menu;
+        _results = results;
+    }
+
+    function onSelect(item) as Void {
+        var r = _results[item.getId() as Number];
+        _menu.addSpot(Favorites.add(r["name"], r["latitude"], r["longitude"]));
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}
+
+// Options for the open forecast: reload, units, save or delete.
+class OptionsDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view;
+    private var _menu;
+
+    function initialize(view, menu) {
+        Menu2InputDelegate.initialize();
+        _view = view;
+        _menu = menu;
+    }
+
+    function onSelect(item) as Void {
+        var id = item.getId();
+        if (id == :unit) {
+            Units.next();
+            (item as RedItem).setTexts(T.s(:unit), Units.name());
+            WatchUi.requestUpdate();
+        } else if (id == :widget) {
+            Application.Storage.setValue("glance", _view.name);
+            (item as RedItem).setTexts(T.s(:widget), T.s(:active));
+            WatchUi.requestUpdate();
+        } else if (id == :reload) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            _view.load();
+        } else if (id == :save) {
+            WatchUi.switchToView(new EntryView(_menu, _view.lat, _view.lon), new WatchUi.BehaviorDelegate(), WatchUi.SLIDE_LEFT);
+        } else if (id == :delete) {
+            Favorites.remove(_view.name);
+            _menu.removeSpot(_view.name);
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        }
+    }
+}
+
+module Net {
+    function errorText(code as Number) as String {
+        if (code == Communications.BLE_CONNECTION_UNAVAILABLE) {
+            return T.s(:noPhone);
+        }
+        return T.s(:failed) + " (" + code + ")";
+    }
+}
+
+class ForecastDelegate extends WatchUi.BehaviorDelegate {
+    private var _view;
+    private var _menu;
+
+    function initialize(view, menu) {
+        BehaviorDelegate.initialize();
+        _view = view;
+        _menu = menu;
+    }
+
+    function onNextPage() as Boolean {
+        _view.turn(1);
+        return true;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.turn(-1);
+        return true;
+    }
+
+    function onSelect() as Boolean {
+        return onMenu();
+    }
+
+    function onMenu() as Boolean {
+        var m = new RedMenu(T.s(:options));
+        m.addRow(T.s(:reload), null, :reload);
+        m.addRow(T.s(:unit), Units.name(), :unit);
+        if (_view.isFavorite) {
+            var shown = GlanceSpot.get();
+            m.addRow(T.s(:widget), shown != null && shown["name"].equals(_view.name) ? T.s(:active) : null, :widget);
+            m.addRow(T.s(:delete), null, :delete);
+        } else if (_view.lat != null) {
+            m.addRow(T.s(:save), null, :save);
+        }
+        WatchUi.pushView(m, new OptionsDelegate(_view, _menu), WatchUi.SLIDE_UP);
+        return true;
+    }
+}

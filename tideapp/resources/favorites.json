@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "removed": [],
+  "spots": [
+    {
+      "name": "Tarifa",
+      "lat": 36.0143,
+      "lon": -5.6044
+    },
+    {
+      "name": "Essaouira",
+      "lat": 31.5085,
+      "lon": -9.7595
+    },
+    {
+      "name": "Bloubergstrand",
+      "lat": -33.8,
+      "lon": 18.46
+    },
+    {
+      "name": "Sanur",
+      "lat": -8.675,
+      "lon": 115.2611
+    },
+    {
+      "name": "Ho'okipa",
+      "lat": 20.933,
+      "lon": -156.358
+    },
+    {
+      "name": "St Ives",
+      "lat": 50.215,
+      "lon": -5.475
+    }
+  ]
+}

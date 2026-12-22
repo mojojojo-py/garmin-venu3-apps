@@ -1,0 +1,15 @@
+# signing key: never commit
+*.der
+*.pem
+*.key
+
+# build output
+bin/
+gen/
+mir/
+internal-mir/
+*.prg
+*.prg.debug.xml
+*-settings.json
+
+__pycache__/

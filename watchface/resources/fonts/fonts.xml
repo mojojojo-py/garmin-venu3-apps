@@ -1,0 +1,5 @@
+<fonts>
+    <font id="ValueFont" filename="value.fnt" antialias="true"/>
+    <font id="LabelFont" filename="label.fnt" antialias="true"/>
+    <font id="DateFont" filename="date.fnt" antialias="true"/>
+</fonts>

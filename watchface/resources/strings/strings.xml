@@ -1,0 +1,10 @@
+<strings>
+    <string id="AppName">Atelier</string>
+    <string id="AccentTitle">Accent color</string>
+    <string id="ColorGold">Champagne gold</string>
+    <string id="ColorCyan">Cyan</string>
+    <string id="ColorLime">Lime green</string>
+    <string id="ColorOrange">Orange</string>
+    <string id="ColorRed">Red</string>
+    <string id="ColorWhite">White</string>
+</strings>

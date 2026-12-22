@@ -1,0 +1,277 @@
+import Toybox.Application;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Position;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
+import Toybox.WatchUi;
+
+// Pages: 0 = now, 1 = curve for 24 h, 2.. = list of high and low waters.
+class ForecastView extends WatchUi.View {
+    private const ROWS = 6;
+    // Saves battery: data this new is not downloaded again on opening; "Reload" always downloads.
+    private const FRESH = 1800;
+    private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+
+    public var name as String = T.s(:here);
+    public var lat = null;
+    public var lon = null;
+    public var isFavorite as Boolean = false;
+
+    private var _page as Number = 0;
+    private var _d = null;
+    private var _ev as Array = [];
+    private var _msg = null;
+    private var _started as Boolean = false;
+
+    function initialize(spot) {
+        View.initialize();
+        if (spot != null) {
+            isFavorite = true;
+            name = spot["name"];
+            lat = spot["lat"];
+            lon = spot["lon"];
+            use(Tide.saved(spot));
+        } else {
+            // start from the last known position; GPS refines it later
+            var here = GlanceSpot.position();
+            if (here != null) {
+                lat = here["lat"];
+                lon = here["lon"];
+                use(Tide.saved(here));
+            }
+        }
+    }
+
+    private function use(d) as Void {
+        _d = d;
+        _ev = d == null || d["h"] == null ? [] : Tide.events(d);
+    }
+
+    function onShow() as Void {
+        if (!_started) {
+            _started = true;
+            var limit = Time.now().value() - FRESH;
+            // for the current position the position itself has to be recent as well
+            if (_d == null || _d["at"] <= limit || (!isFavorite && Place.get()["at"] <= limit)) { load(); }
+        }
+    }
+
+    function load() as Void {
+        if (!isFavorite) {
+            _msg = T.s(:gps);
+            Position.enableLocationEvents(Position.LOCATION_ONE_SHOT, method(:onPosition));
+        }
+        if (lat != null) { fetch(); }
+        WatchUi.requestUpdate();
+    }
+
+    function onPosition(info as Position.Info) as Void {
+        if (info.position == null) {
+            if (lat == null) { _msg = T.s(:noGps); }
+        } else {
+            var deg = info.position.toDegrees();
+            var moved = lat == null || (deg[0] - lat).abs() > 0.02 || (deg[1] - lon).abs() > 0.02;
+            lat = deg[0].toFloat();
+            lon = deg[1].toFloat();
+            Place.save(lat, lon, Time.now().value(), null);
+            if (moved) { fetch(); }
+        }
+        WatchUi.requestUpdate();
+    }
+
+    private function spot() as Dictionary {
+        return {"name" => name, "lat" => lat, "lon" => lon, "gps" => !isFavorite};
+    }
+
+    private function fetch() as Void {
+        _msg = T.s(:loading);
+        Tide.request(spot(), method(:onData));
+    }
+
+    function onData(code as Number, data as Dictionary or String or Null) as Void {
+        if (code == 200 && data instanceof Dictionary && data["hourly"] != null) {
+            use(Tide.pack(data, spot()));
+            _msg = null;
+            Application.Storage.setValue(Tide.key(spot()), _d);
+        } else if (code == 400) {
+            _msg = T.s(:noSea);
+        } else {
+            _msg = Net.errorText(code);
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // Events still to come
+    private function coming() as Array {
+        var i = Tide.after(_ev, Time.now().value());
+        return i < 0 ? [] : _ev.slice(i, null);
+    }
+
+    private function pageCount() as Number {
+        var n = (coming().size() + ROWS - 1) / ROWS;
+        return 2 + (n > 2 ? 2 : n);
+    }
+
+    function turn(delta as Number) as Void {
+        if (_ev.size() == 0) { return; }
+        var p = _page + delta;
+        if (p >= 0 && p < pageCount()) {
+            _page = p;
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        dc.setColor(Colors.INK, Colors.BG);
+        dc.clear();
+        dc.setAntiAlias(true);
+        var now = Time.now().value();
+        var level = _d == null || _d["h"] == null ? null : Tide.at(_d, now);
+        if (level == null) {
+            header(dc, 118);
+            text(dc, 227, 74, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 290), Graphics.COLOR_WHITE);
+            var none = _d != null && _d["h"] == null && _msg == null;
+            text(dc, 227, 235, Graphics.FONT_TINY, _msg != null ? _msg : T.s(none ? :noSea : :expired), Colors.DIM);
+            return;
+        }
+        if (_page >= pageCount()) { _page = pageCount() - 1; }
+        if (_page == 0) { drawNow(dc, now, level); }
+        else if (_page == 1) { drawCurve(dc, now, level); }
+        else { drawList(dc, (_page - 2) * ROWS); }
+        var n = pageCount();
+        for (var i = 0; i < n; i++) {
+            dc.setColor(i == _page ? Colors.HEADER : Colors.LINE, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(227 + (i - (n - 1) / 2.0) * 16, 432, 4);
+        }
+    }
+
+    private function drawNow(dc, now, level) as Void {
+        var next = coming();
+        header(dc, 122);
+        text(dc, 227, 58, Graphics.FONT_SMALL, Draw.fit(dc, name, Graphics.FONT_SMALL, 270), Graphics.COLOR_WHITE);
+        var up = next.size() > 0 ? next[0][2] : null;
+        text(dc, 227, 98, Graphics.FONT_XTINY, up == null ? "" : T.s(up ? :rising : :falling), Colors.ON_RED);
+
+        // arrow and current height
+        var str = Units.height(level) + " " + Units.name();
+        var w = dc.getTextWidthInPixels(str, Graphics.FONT_LARGE);
+        if (up != null) {
+            var x = 227 - w / 2 - 14;
+            var s = up ? -1 : 1;
+            dc.setColor(Colors.HEADER, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon([[x - 20, 176 - 17 * s], [x + 20, 176 - 17 * s], [x, 176 + 17 * s]]);
+        }
+        text(dc, 227 + 20, 176, Graphics.FONT_LARGE, str, Colors.INK);
+        text(dc, 227, 220, Graphics.FONT_XTINY, T.s(:msl), Colors.DIM);
+
+        for (var i = 0; i < 3 && i < next.size(); i++) {
+            row(dc, 266 + i * 42, next[i], Graphics.FONT_TINY, false);
+        }
+        var at = Gregorian.info(new Time.Moment(_d["at"]), Time.FORMAT_SHORT);
+        text(dc, 227, 398, Graphics.FONT_XTINY, _msg != null ? _msg
+            : T.s(:updated) + " " + at.hour.format("%02d") + ":" + at.min.format("%02d"), Colors.DIM);
+    }
+
+    // "High  21:40  +0.85"
+    private function row(dc, y, e, font, withDay as Boolean) as Void {
+        dc.setColor(e[2] ? Colors.HEADER : Colors.DIM, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(withDay ? 108 : 70, y, font, T.s(e[2] ? :high : :low), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (withDay) {
+            var i = Gregorian.utcInfo(new Time.Moment(e[0] + _d["off"]), Time.FORMAT_SHORT);
+            text(dc, 70, y, font, T.day(i.day_of_week - 1), Colors.INK);
+        }
+        text(dc, 252, y, font, Tide.clock(_d, e[0]), Colors.INK);
+        dc.drawText(withDay ? 392 : 408, y, font, Units.height(e[1]), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function drawCurve(dc, now, level) as Void {
+        header(dc, 118);
+        text(dc, 227, 58, Graphics.FONT_SMALL, T.s(:next24), Graphics.COLOR_WHITE);
+        text(dc, 227, 98, Graphics.FONT_XTINY, T.s(:now) + " " + Units.height(level) + " " + Units.name(), Colors.ON_RED);
+
+        var start = now - 3 * 3600;
+        if (start < _d["t0"]) { start = _d["t0"]; }
+        var n = 48;   // half-hour steps
+        var v = [];
+        var min = null;
+        var max = null;
+        var minAt = 0;
+        var maxAt = 0;
+        for (var i = 0; i <= n; i++) {
+            var y = Tide.at(_d, start + i * 1800);
+            if (y == null) { break; }
+            v.add(y);
+            if (min == null || y < min) { min = y; minAt = start + i * 1800; }
+            if (max == null || y > max) { max = y; maxAt = start + i * 1800; }
+        }
+        if (v.size() < 2) { return; }
+        // use the exact high and low water when they are in view
+        for (var i = 0; i < _ev.size(); i++) {
+            var e = _ev[i];
+            if (e[0] < start || e[0] > start + (v.size() - 1) * 1800) { continue; }
+            if (e[2] && e[1] >= max - 0.02) { max = e[1]; maxAt = e[0]; }
+            if (!e[2] && e[1] <= min + 0.02) { min = e[1]; minAt = e[0]; }
+        }
+        var span = max - min < 0.2 ? 0.2 : max - min;
+        var x0 = 57.0;
+        var step = 340.0 / n;
+        var base = 335;
+        var top = 178;
+        var low = 285;   // lowest point of the curve; its label sits below
+        dc.setColor(0xCFE3F8, Graphics.COLOR_TRANSPARENT);
+        for (var i = 0; i + 1 < v.size(); i++) {
+            var x = x0 + i * step;
+            dc.fillPolygon([[x, base], [x, low - (v[i] - min) / span * (low - top)],
+                [x + step + 1, low - (v[i + 1] - min) / span * (low - top)], [x + step + 1, base]]);
+        }
+        dc.setColor(Colors.HEADER, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(5);
+        for (var i = 0; i + 1 < v.size(); i++) {
+            dc.drawLine(x0 + i * step, low - (v[i] - min) / span * (low - top),
+                x0 + (i + 1) * step, low - (v[i + 1] - min) / span * (low - top));
+        }
+        // now
+        var nx = x0 + (now - start) / 1800.0 * step;
+        var ny = low - (level - min) / span * (low - top);
+        dc.setColor(0xD9480F, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(nx, ny, 9);
+        // clock marks every 6 h, local to the spot
+        var first = (start + _d["off"] + 21599) / 21600 * 21600 - _d["off"];
+        for (var t = first; t <= start + n * 1800; t += 21600) {
+            text(dc, x0 + (t - start) / 1800.0 * step, 356, Graphics.FONT_XTINY, Tide.clock(_d, t).substring(0, 2), Colors.DIM);
+        }
+        mark(dc, x0 + (maxAt - start) / 1800.0 * step, top, -27, maxAt, max);
+        mark(dc, x0 + (minAt - start) / 1800.0 * step, low, 25, minAt, min);
+    }
+
+    // Dot on the curve with its time and height above or below it
+    private function mark(dc, x, y, dy, at, height) as Void {
+        dc.setColor(Colors.HEADER, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, 7);
+        var str = Tide.clock(_d, at) + "  " + Units.height(height);
+        var half = dc.getTextWidthInPixels(str, Graphics.FONT_XTINY) / 2;
+        if (x < 48 + half) { x = 48 + half; }
+        if (x > 406 - half) { x = 406 - half; }
+        text(dc, x, y + dy, Graphics.FONT_XTINY, str, Colors.INK);
+    }
+
+    private function drawList(dc, from as Number) as Void {
+        var next = coming();
+        header(dc, 96);
+        text(dc, 227, 58, Graphics.FONT_TINY, T.s(:table), Graphics.COLOR_WHITE);
+        for (var i = 0; i < ROWS && from + i < next.size(); i++) {
+            row(dc, 128 + i * 42, next[from + i], Graphics.FONT_XTINY, true);
+        }
+    }
+
+    private function text(dc, x, y, font, str, color) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, font, str, CENTER);
+    }
+
+    private function header(dc, height) as Void {
+        dc.setColor(Colors.HEADER, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, dc.getWidth(), height);
+    }
+}
