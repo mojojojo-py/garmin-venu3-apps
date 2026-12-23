@@ -54,6 +54,13 @@ module T {
         return (h == 0 ? 12 : h) + ":" + i.min.format("%02d") + (i.hour < 12 ? " AM" : " PM");
     }
 
+    // ["17", "40"], or ["5", "40"] on a 12-hour watch
+    function hourMinute(at) as Array<String> {
+        var i = Gregorian.info(new Time.Moment(at), Time.FORMAT_SHORT);
+        var h = i.hour % 12;
+        return [System.getDeviceSettings().is24Hour ? i.hour.format("%02d") : (h == 0 ? 12 : h).toString(), i.min.format("%02d")];
+    }
+
     // "Tue 22 Dec 2026"; `midnight` is a UTC midnight
     function gregorian(midnight, withYear as Boolean) as String {
         var i = Gregorian.utcInfo(new Time.Moment(midnight), Time.FORMAT_SHORT);

@@ -15,6 +15,7 @@ module Colors {
     const ON_PANEL = 0xC4EBD8;
     const NEXT = 0x5FD39A;
     const INK = 0xFFFFFF;
+    const CLOCK = 0xFFE100;     // the time of day beside the list
     const DIM = 0x9A9A9A;
     const LINE = 0x3A3A3A;
 }
@@ -136,6 +137,21 @@ class TimesView extends WatchUi.View {
             dc.drawText(w * 0.24, y, Graphics.FONT_XTINY, T.s(Prayer.KEYS[i]), left);
             dc.drawText(w * 0.76, y, Graphics.FONT_XTINY, T.clock(t[i]), right);
         }
+        if (today) { drawClock(dc, now); }
+    }
+
+    // The time of day: the hour left of the list, the minutes right of it.
+    private function drawClock(dc, now) as Void {
+        var w = dc.getWidth();
+        var mid = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        // number sizes differ per watch: take the largest that fits beside the list
+        var fonts = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL];
+        var f = 0;
+        while (f < fonts.size() - 1 && dc.getTextWidthInPixels("00", fonts[f]) > w * 0.165) { f++; }
+        var hm = T.hourMinute(now);
+        dc.setColor(Colors.CLOCK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w * 0.137, w * 0.545, fonts[f], hm[0], mid);
+        dc.drawText(w * 0.863, w * 0.545, fonts[f], hm[1], mid);
     }
 
     // Bearing to the Kaaba in degrees from true north.
