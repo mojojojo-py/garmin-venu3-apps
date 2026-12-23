@@ -9,6 +9,7 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 module Colors {
+    const FOCUS = 0x14452F;     // chosen row of a menu
     const BG = 0x000000;
     const PANEL = 0x0B6B45;
     const ON_PANEL = 0xC4EBD8;

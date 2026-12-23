@@ -131,4 +131,11 @@ class FixDelegate extends WatchUi.BehaviorDelegate {
     function onTap(e as WatchUi.ClickEvent) as Boolean {
         return step(e.getCoordinates()[1] < 227 ? 1 : -1);
     }
+
+    // Watches with five buttons: UP and DOWN.
+    function onKey(e as WatchUi.KeyEvent) as Boolean {
+        if (e.getKey() == WatchUi.KEY_UP) { return step(1); }
+        if (e.getKey() == WatchUi.KEY_DOWN) { return step(-1); }
+        return false;
+    }
 }

@@ -1,4 +1,5 @@
 module Colors {
+    const FOCUS = 0xCFE3FA;     // chosen row of a menu
     const BG = 0xFFFFFF;
     const HEADER = 0x0B5CAD;   // blue header panel
     const ON_RED = 0xD6E8FF;   // secondary text on the header

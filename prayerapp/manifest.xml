@@ -2,7 +2,22 @@
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
     <iq:application id="3b9e64d1f07a4c5291d8a6e7c40f2b15" type="watch-app" name="@Strings.AppName" entry="PrayerApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.1.0">
         <iq:products>
+            <iq:product id="approachs7047mm"/>
+            <iq:product id="approachs7247mm"/>
+            <iq:product id="d2mach2"/>
+            <iq:product id="d2mach2pro"/>
+            <iq:product id="descentmk351mm"/>
+            <iq:product id="epix2pro51mm"/>
+            <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8pro47mm"/>
+            <iq:product id="fenix947mm"/>
+            <iq:product id="fenix9pro47mm"/>
+            <iq:product id="fr57047mm"/>
+            <iq:product id="fr965"/>
+            <iq:product id="fr970"/>
+            <iq:product id="marq3"/>
             <iq:product id="venu3"/>
+            <iq:product id="venu445mm"/>
         </iq:products>
         <iq:permissions>
             <iq:uses-permission id="Background"/>

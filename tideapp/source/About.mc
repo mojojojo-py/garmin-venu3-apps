@@ -38,7 +38,7 @@ class AboutView extends WatchUi.View {
     private const EN = [["High", "Highest water,", "then it falls"],
                         ["Low", "Lowest water,", "then it rises"],
                         ["Orange dot", "Where the water", "is now"],
-                        ["Height", "Above (+) or below (-)", "mean sea level"],
+                        ["Height", "Above (+), below (-)", "mean sea level"],
                         ["Full or new moon", "Tides are usually", "larger"],
                         ["Half moon", "Tides are usually", "smaller"]];
     private const ID = [["Pasang", "Air paling tinggi,", "lalu turun"],

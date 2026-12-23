@@ -44,6 +44,11 @@ class MenuRow extends WatchUi.CustomMenuItem {
         var w = dc.getWidth();
         var h = dc.getHeight();
         var just = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        if (Buttons.five()) {
+            // the watch's own mark of the chosen row is dark or missing, so the row is painted here
+            dc.setColor(isFocused() ? Colors.FOCUS : Colors.BG, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(0, 0, w, h);
+        }
         dc.setColor(Colors.INK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, sub != null ? h * 0.34 : h * 0.5, Graphics.FONT_TINY, label, just);
         if (sub != null) {
@@ -52,6 +57,16 @@ class MenuRow extends WatchUi.CustomMenuItem {
         }
         dc.setColor(Colors.LINE, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(w * 0.15, h - 1, w * 0.85, h - 1);
+    }
+}
+
+// Watches with UP and DOWN buttons move a mark through a menu; the others only have touch.
+module Buttons {
+    var _five = null;
+
+    function five() as Boolean {
+        if (_five == null) { _five = (System.getDeviceSettings().inputButtons & System.BUTTON_INPUT_DOWN) != 0; }
+        return _five;
     }
 }
 
@@ -234,6 +249,13 @@ class AdjustDelegate extends WatchUi.BehaviorDelegate {
     function onTap(e as WatchUi.ClickEvent) as Boolean {
         return step(Adjust.direction(e));
     }
+
+    // Watches with five buttons: UP and DOWN.
+    function onKey(e as WatchUi.KeyEvent) as Boolean {
+        if (e.getKey() == WatchUi.KEY_UP) { return step(1); }
+        if (e.getKey() == WatchUi.KEY_DOWN) { return step(-1); }
+        return false;
+    }
 }
 
 // Moves the Hijri date by whole days, to follow the local announcement.
@@ -276,5 +298,12 @@ class DateDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(e as WatchUi.ClickEvent) as Boolean {
         return step(Adjust.direction(e));
+    }
+
+    // Watches with five buttons: UP and DOWN.
+    function onKey(e as WatchUi.KeyEvent) as Boolean {
+        if (e.getKey() == WatchUi.KEY_UP) { return step(1); }
+        if (e.getKey() == WatchUi.KEY_DOWN) { return step(-1); }
+        return false;
     }
 }

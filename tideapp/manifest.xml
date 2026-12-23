@@ -2,7 +2,22 @@
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
     <iq:application id="c58a2e7f10b34d969f4173d0ae6b8c25" type="watch-app" name="@Strings.AppName" entry="TideApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.2.0">
         <iq:products>
+            <iq:product id="approachs7047mm"/>
+            <iq:product id="approachs7247mm"/>
+            <iq:product id="d2mach2"/>
+            <iq:product id="d2mach2pro"/>
+            <iq:product id="descentmk351mm"/>
+            <iq:product id="epix2pro51mm"/>
+            <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8pro47mm"/>
+            <iq:product id="fenix947mm"/>
+            <iq:product id="fenix9pro47mm"/>
+            <iq:product id="fr57047mm"/>
+            <iq:product id="fr965"/>
+            <iq:product id="fr970"/>
+            <iq:product id="marq3"/>
             <iq:product id="venu3"/>
+            <iq:product id="venu445mm"/>
         </iq:products>
         <iq:permissions>
             <iq:uses-permission id="Communications"/>

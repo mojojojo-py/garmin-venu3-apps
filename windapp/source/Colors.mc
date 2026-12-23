@@ -1,4 +1,5 @@
 module Colors {
+    const FOCUS = 0xFFD6D6;     // chosen row of a menu
     const BG = 0xFFFFFF;
     const HEADER = 0xFF0000;   // red header panel (red of the Indonesian flag)
     const ON_RED = 0xFFFFFF;   // secondary text on the header

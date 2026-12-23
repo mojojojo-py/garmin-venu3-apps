@@ -15,6 +15,10 @@ Three apps and a watch face for the Garmin Venu 3, written in Monkey C with the 
 
 Each folder builds on its own. More screens are in each app's `screenshots/` folder.
 
+## Supported watches
+
+The three apps build for watches with a round 454 x 454 touch screen: Venu 3, Venu 4 45mm, Forerunner 965, 970 and 570 47mm, fēnix 8 and 9 47/51mm, fēnix 8 Pro and 9 Pro 47mm, epix Pro (Gen 2) 51mm, MARQ (Gen 3), D2 Mach 2 and 2 Pro, Approach S70 and S72 47mm, and Descent Mk3i 51mm. **Only the Venu 3 has been tested on a real watch**; the others have been tried in the simulator or only built. The watch face is for the Venu 3. The build script below targets the Venu 3; for another watch, change `-d venu3` in it to that device id from the app's `manifest.xml`.
+
 ## Battery use
 
 The wind and tide apps download only when you look at them, and only when the saved data is old enough:
